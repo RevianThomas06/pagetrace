@@ -1,4 +1,10 @@
+.env
+.env.*
+!.env.example
+.venv/
 __pycache__/
 *.py[cod]
-.venv/
-.DS_Store
+app/data/
+node_modules/
+.next/
+*.wav
