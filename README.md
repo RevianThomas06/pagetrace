@@ -1,9 +1,18 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="docs/logo-on-dark.svg"><img src="docs/logo-on-light.svg" alt="" width="34" height="34" align="absmiddle"></picture> PageTrace · PDF Document Assistant
 
-<!-- release -->
+
 **Can a reader check an answer without searching the whole PDF again?** PageTrace puts the answer beside the passage that supports it. Each reference includes the original filename, page number and text, so a reader can check the wording before using it.
 
 [Ask a question](#ask-a-question) · [Follow the evidence](#follow-the-evidence) · [Add documents](#add-documents) · [Run the sample](#run-the-sample) · [Read the full case study](docs/case-study.md)
+
+## What changed
+
+- **Follow-up questions** use up to 12 recent messages. In Documents, PageTrace can turn “How often should I check it?” into a search about the pump you just discussed. If the rewrite fails, returns blank text or takes longer than eight seconds, search uses the original question.
+- **Revised PDFs** replace the searchable passages for that exact filename. Repeated uploads reuse unchanged passages. To keep two editions searchable, give them different filenames.
+- **Citation checks** withhold generated answers with missing, malformed or out-of-range bracket references. The passages stay visible for review. A valid reference number alone cannot establish that the passage supports the claim.
+- **The reading workspace** has a sidebar, a separate source panel and highlighted passage headings. On smaller screens, the references move below the chat.
+
+The three screenshots below illustrate the earlier layout. The questions and sample page numbers still work in the updated workspace.
 
 ## Ask a question
 
@@ -42,60 +51,44 @@ FastAPI extracts text with PyMuPDF and keeps each page number when LangChain div
 ![PageTrace architecture showing PDF text extraction, retrieval and the answer with its sources](docs/architecture.svg)
 
 
-## Use case
+## How revisions work
 
-A support engineer needs to locate a maintenance interval or explain an error in several manuals. They upload approved documents and ask PageTrace a specific question. The app returns a generated answer and related source snippets to guide verification.
+Uploading a corrected `Guide.pdf` with an inspection interval of 60 days replaces the old 30-day passage in the shared index. PageTrace identifies each passage by its filename, original page number and exact text. It adds changed passages before removing obsolete ones. Successful uploads keep separate PDF copies on disk, including repeated uploads.
 
-**Illustrative example (not a live model result):** Upload a synthetic pump manual and ask, “What is the inspection interval for Pump A?” A useful response identifies the interval, names the manual, and provides the relevant excerpt so the engineer can verify it before acting.
+Use one local server process. A lock coordinates updates and searches within that process. Index writes span multiple operations, so a crash can require rebuilding the index. Old chat answers and their saved excerpts remain in browser history. Start a fresh conversation when checking a revised manual.
 
-## Problems it addresses
+## Workspaces
 
-| Problem | What PageTrace adds |
+| Workspace | Behavior |
 | --- | --- |
-| Information is spread across PDFs | Upload documents into one searchable collection |
-| The question uses different wording than the manual | Vector retrieval can surface semantically related passages |
-| An answer without evidence is hard to trust | Show related filenames, page numbers, and excerpts |
-| Not every question needs the document index | A separate general-chat mode bypasses retrieval |
-| Reopening the browser interrupts a session | The frontend stores chat history in browser local storage |
-
-## Workflow
-
-1. **Upload:** The Next.js interface sends a multipart request to FastAPI. The backend accepts PDF files up to 20 MiB, checks the filename and header, and stores each successful upload in a separate directory under `app/data/pdfs/`. Failed indexing removes the staged PDF.
-2. **Extract:** PyMuPDF reads text from non-empty pages. Image-only pages are not OCRed.
-3. **Index:** LangChain creates overlapping chunks within each page. OpenAI embeddings are stored in the local Chroma index under `app/data/vector_store/`.
-4. **Retrieve and answer:** Document chat retrieves similar chunks, adds them to the model prompt, and generates an answer. The response includes the same numbered passages used for that request.
-5. **Read and verify:** The UI presents the answer and available source references. General chat uses the chat model without document retrieval and has no source list.
-
-**Stack:** Python, FastAPI, Uvicorn, PyMuPDF, LangChain, Chroma, OpenAI API; Next.js 14, React 18, TypeScript, Tailwind CSS, Axios and react-dropzone.
+| Documents | Retrieve up to six passages per question and show the numbered evidence alongside the answer. |
+| General | Chat without retrieval. This mode has a separate browser history. |
+| Sample | Search three fictional passages locally without a model or API key. |
+| Upload PDF | Index text-based PDFs up to 20 MiB each and show individual results. Scans require external OCR. |
 
 ## Local setup
 
-Use an isolated Python environment and a Node.js/npm setup compatible with this historical dependency set. From the `pagetrace` directory:
+Use Python 3.10 or newer and a Node.js installation compatible with Next.js 14. From the repository root, create a virtual environment and activate it.
 
 ```bash
 python -m venv .venv
-# Activate the virtual environment for your OS, then:
+# macOS or Linux
+source .venv/bin/activate
+# Windows PowerShell users can instead run .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-python -c "from pathlib import Path; Path('app/data/pdfs').mkdir(parents=True, exist_ok=True)"
 ```
 
-Copy `.env.example` to `.env` and enter your own `OPENAI_API_KEY`. Keep it out of Git. Use only synthetic documents or documents approved for API processing. The index and uploaded files live on disk, but the embedding and chat calls send relevant inputs to OpenAI; **this is not an offline chatbot**. The configured model is `gpt-4`; availability depends on your account and provider configuration.
+Copy `.env.example` to `.env` in the project root. Keep your credentials out of Git.
 
-Start the backend from the project root:
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `OPENAI_API_KEY` | Required for the backend | Embeddings and chat requests |
+| `OPENAI_MODEL` | `gpt-4` | Choose a chat model available to your account |
+| `REWRITE_FOLLOWUPS` | `true` | Set to `false` to skip the extra model request for follow-up searches |
 
-```bash
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
+Run `python run.py` to start the local API at `127.0.0.1:8000`. Start the frontend in a second terminal using the [sample instructions](#run-the-sample). Open [Documents](http://localhost:3000/#documents). The development CORS allowlist uses this exact hostname.
 
-In a second terminal from the project root:
-
-```bash
-cd frontend
-npm ci
-npm run dev
-```
-
-Open `http://localhost:3000`. Use that exact hostname: the backend's development CORS allowlist is configured for `http://localhost:3000`.
+**Data handling** — Files and the Chroma index are stored in `app/data/pdfs/` and `app/data/vector_store/`. The index is shared by clients. Embedding and chat requests send document text, questions and relevant conversation history to OpenAI. Use approved documents in a trusted local environment.
 
 ### API
 
@@ -108,17 +101,24 @@ Open `http://localhost:3000`. Use that exact hostname: the backend's development
 
 ## Verification and limitations
 
-Run `python -m unittest discover -s tests -v` with PyMuPDF installed. The offline tests cover PDF extraction, chunk attribution, source ordering and upload handling. The Next.js production build and local sample were tested. Live model responses and end-to-end Chroma integration remain unverified.
+From the repository root, run the offline tests with PyMuPDF installed.
 
-If you indexed documents with an earlier version, back up the index and re-index the PDFs into a fresh directory before relying on page numbers. Verify answers against the originals. The index is shared across clients, so use a trusted local environment and non-sensitive files.
+```bash
+python -m unittest discover -s tests -v
+cd frontend
+npm ci
+npm run build
+```
+
+The 20 offline tests cover page numbering, upload cleanup, source order, repeated uploads, revisions, partial writes, follow-up fallback and citation checks. The retrieval tests use an in-memory store and simulated model responses. Live OpenAI and Chroma integration still need a separate check.
+
+If you have an index from an earlier release, back it up and rebuild it from the latest PDFs in a fresh index directory. Verify important answers against the original pages.
 
 ## Future scope
 
-- Add per-user document collections and citation evaluation.
-- Isolate documents and source tracking per user or request, and add access controls.
-- Harden PDF validation, add ingestion limits and add OCR for scanned documents.
-- Pin and update dependencies, make the model configurable, and add automated evaluation for retrieval and citation quality.
-- Add document management and a viewer that opens the source at the referenced page.
+- Evaluate retrieval quality and whether each citation supports its claim.
+- Add isolated collections, access controls and a viewer that opens the cited page.
+- Support OCR for scanned pages and version selection for uploaded documents.
 
 ## What was excluded
 

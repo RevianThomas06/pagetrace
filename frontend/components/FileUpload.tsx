@@ -59,7 +59,7 @@ export default function FileUpload() {
           <h2>{busy ? "Indexing…" : "Drop PDFs here or browse"}</h2>
           <p>
             Use text-based PDFs up to 20 MB approved for processing through
-            OpenAI. Files are stored by the local API.
+            OpenAI. Files are stored locally. Reusing a filename replaces its searchable text. Rename the PDF first to keep both versions searchable.
           </p>
         </div>
         <div aria-live="polite">

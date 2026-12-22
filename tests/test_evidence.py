@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 from unittest import TestCase
-from app.core.evidence import page_chunks, evidence, context
+from app.core.evidence import page_chunks, chunk_id, evidence, context
 
 class TestEvidence(TestCase):
     def test_multiple_chunks_and_skipped_page(self):
@@ -16,3 +16,8 @@ class TestEvidence(TestCase):
 
     def test_no_placeholder_citation(self):
         self.assertEqual(evidence([SimpleNamespace(metadata={"source":"initialization"},page_content="placeholder")]),[])
+
+    def test_chunk_id_is_stable_and_page_specific(self):
+        meta=dict(source="Guide",page_number=1)
+        self.assertEqual(chunk_id("a",meta),chunk_id("a",dict(meta)))
+        self.assertNotEqual(chunk_id("a",meta),chunk_id("a",dict(meta,page_number=2)))

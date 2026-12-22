@@ -1,4 +1,12 @@
 """Keep source attribution and retrieved passages request-local."""
+from hashlib import sha256
+
+
+def chunk_id(text, meta):
+    key = f"{meta['source']}\0{meta['page_number']}\0{text}"
+    return sha256(key.encode()).hexdigest()
+
+
 def page_chunks(pages, splitter):
     for page in pages:
         for text in splitter.split_text(page["text"]):

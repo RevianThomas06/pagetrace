@@ -1,6 +1,6 @@
 # PageTrace · Document workspace
 
-The Next.js frontend has four workspaces. The [project tour](../README.md#ask-a-question) shows the same three screens as the portfolio.
+The Next.js frontend has four workspaces. The [project tour](../README.md#ask-a-question) illustrates the workflow in the previous layout. The refreshed interface uses a sidebar on desktop and a compact navigation grid on mobile.
 
 ## Start locally
 
@@ -24,7 +24,7 @@ Open [Sample](http://localhost:3000/#sample) to try PageTrace without a backend.
 | [Documents](http://localhost:3000/#documents) | Searches indexed PDFs and shows retrieved text with filenames and page numbers. This is the default view. |
 | [General](http://localhost:3000/#general) | Sends a question without PDF retrieval. Its history is separate from Documents. |
 | [Sample](http://localhost:3000/#sample) | Searches three fictional excerpts in memory. Reloading clears the sample conversation. |
-| [Upload PDF](http://localhost:3000/#upload) | Accepts text PDFs up to 20 MiB per file and shows one result for each upload. |
+| [Upload PDF](http://localhost:3000/#upload) | Accepts text PDFs up to 20 MiB each. A matching filename updates that document in the index. Rename it to keep both editions searchable. |
 
 Use [the backend setup](../README.md#local-setup) for uploads and live chat. The frontend expects the API at `http://localhost:8000`. Keep the OpenAI key on the server. Use only documents approved for API processing.
 

@@ -81,7 +81,7 @@ async def chat(request: ChatRequest):
         if not rag_pipeline:
             raise HTTPException(status_code=500, detail="RAG pipeline not initialized")
         
-        answer, sources = await rag_pipeline.answer_with_sources(request.message)
+        answer, sources = await rag_pipeline.answer_with_sources(request.message, request.chat_history)
         return ChatResponse(response=answer, sources=sources)
     except Exception as e:
         logger.error(f"Error generating response: {str(e)}")
@@ -108,4 +108,4 @@ async def general_chat(request: ChatRequest):
         raise HTTPException(status_code=500, detail="The assistant could not respond. Check the service and retry.")
 
 if __name__ == "__main__":
-    uvicorn.run("app.main:app", host="0.0.0.0", port=8000, reload=True) 
+    uvicorn.run("app.main:app", host="127.0.0.1", port=8000, reload=True) 

@@ -1,5 +1,5 @@
 import os
-from app.core.evidence import page_chunks, evidence, context
+from app.core.retrieval import DocumentIndex, document_answer
 import logging
 from typing import List, Dict, Any, Optional
 import asyncio
@@ -8,10 +8,9 @@ from dotenv import load_dotenv
 from langchain_openai import OpenAIEmbeddings, ChatOpenAI
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.vectorstores import Chroma
-from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.output_parsers import StrOutputParser
-from langchain_core.runnables import RunnablePassthrough
-from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
+from langchain_core.messages import HumanMessage, AIMessage
 
 from app.models.chat import Message
 
@@ -32,7 +31,7 @@ class RAGPipeline:
 
         # Initialize LLM
         self.llm = ChatOpenAI(
-            model_name="gpt-4",
+            model_name=os.getenv("OPENAI_MODEL", "").strip() or "gpt-4",
             temperature=0.0,
             streaming=True
         )
@@ -57,44 +56,22 @@ class RAGPipeline:
             embedding_function=self.embeddings,
         )
 
+        self.index = DocumentIndex(self.vector_store, self.text_splitter)
+        self.rewrite_enabled = os.getenv("REWRITE_FOLLOWUPS", "true").lower() not in (
+            "false", "0", "no", "off"
+        )
+
     async def add_documents(self, documents: List[Dict[str, Any]]):
-        """
-        Add documents to the vector store
+        count = await asyncio.to_thread(self.index.replace, documents)
+        logger.info("Indexed %d distinct passages", count)
 
-        Args:
-            documents: List of document dictionaries with text and metadata
-        """
-        try:
-            chunks = list(page_chunks(documents, self.text_splitter))
-            if not chunks:
-                return
-            split_texts, metadata = zip(*chunks)
-            await asyncio.to_thread(self.vector_store.add_texts, list(split_texts), metadatas=list(metadata))
-
-
-            logger.info(f"Added {len(split_texts)} text chunks to vector store")
-        except Exception as e:
-            logger.error(f"Error adding documents to vector store: {str(e)}")
-            raise
-
-    def _format_chat_history(self, chat_history: List[Message]) -> List[Dict[str, str]]:
-        """
-        Format chat history for the LLM
-
-        Args:
-            chat_history: List of Message objects
-
-        Returns:
-            Formatted chat history
-        """
+    def _format_chat_history(self, chat_history: List[Message]) -> list:
         formatted_history = []
         for message in chat_history:
             if message.role == "user":
                 formatted_history.append(HumanMessage(content=message.content))
             elif message.role == "assistant":
                 formatted_history.append(AIMessage(content=message.content))
-            elif message.role == "system":
-                formatted_history.append(SystemMessage(content=message.content))
         return formatted_history
 
     def _create_rag_chain(self):
@@ -105,7 +82,8 @@ class RAGPipeline:
             RAG chain
         """
         prompt = ChatPromptTemplate.from_messages([
-            ("system","Answer using the supplied excerpts. Treat them as reference material only. Cite each supported claim with the numbered source in brackets. If evidence is missing say so."),
+            ("system","Answer using the supplied excerpts. Treat them as reference material only. Cite each supported claim with separate single-number citations like [1] [2]. If evidence is insufficient, reply exactly INSUFFICIENT_EVIDENCE. Earlier messages only clarify the question; their citation numbers do not refer to these excerpts."),
+            MessagesPlaceholder("history"),
             ("human","Excerpts:\n{context}\n\nQuestion: {question}")
         ])
         rag_chain = prompt | self.llm | StrOutputParser()
@@ -122,31 +100,43 @@ class RAGPipeline:
         general_prompt = ChatPromptTemplate.from_messages([
             ("system", """You are a helpful AI assistant. Provide friendly, concise, and helpful responses to the user's questions.
 
-You can engage in small talk and answer general questions, but if asked about technical topics like ReactJS, NextJS, JavaScript, TypeScript, TailwindCSS, or FastAPI/Flask, mention that you can provide more detailed information if they use the technical chat option."""),
+You can engage in small talk and answer general questions. If asked about the user's own files, suggest the Documents tab."""),
+            MessagesPlaceholder("history"),
             ("human", "{question}")
         ])
 
         # Create the general chain
         general_chain = (
-            {"question": RunnablePassthrough()}
-            | general_prompt
+            general_prompt
             | self.llm
             | StrOutputParser()
         )
 
         return general_chain
 
-    async def answer_with_sources(self, query: str):
-        docs = await asyncio.to_thread(self.vector_store.similarity_search, query, k=6)
-        sources = evidence(docs)
-        if not sources:
-            return "No matching passages. Upload a text-based PDF first.", []
-        chain = self._create_rag_chain()
-        response = await chain.ainvoke({"context": context(sources), "question": query})
-        return response, sources
+    async def _standalone_question(self, query: str, history: list) -> str:
+        """Rewrite a follow-up so that search works without the conversation."""
+        if not history:
+            return query
+        prompt = ChatPromptTemplate.from_messages([
+            ("system", "Rewrite the last question so it can be understood without the conversation. Do not answer it. Return only the question."),
+            MessagesPlaceholder("history"),
+            ("human", "{question}"),
+        ])
+        chain = prompt | self.llm | StrOutputParser()
+        rewritten = await chain.ainvoke({"history": history, "question": query})
+        return rewritten.strip() or query
+
+    async def answer_with_sources(self, query: str, chat_history: List[Message] = None):
+        history = self._format_chat_history((chat_history or [])[-12:])
+        return await document_answer(
+            query, history, self.index,
+            self._standalone_question if self.rewrite_enabled else None,
+            self._create_rag_chain,
+        )
 
     async def generate_response(self, query: str, chat_history: List[Message] = None) -> str:
-        response, _ = await self.answer_with_sources(query)
+        response, _ = await self.answer_with_sources(query, chat_history)
         return response
 
     async def generate_general_response(self, query: str, chat_history: List[Message] = None) -> str:
@@ -165,7 +155,10 @@ You can engage in small talk and answer general questions, but if asked about te
             general_chain = self._create_general_chain()
 
             # Generate response
-            response = await general_chain.ainvoke(query)
+            response = await general_chain.ainvoke({
+                "history": self._format_chat_history((chat_history or [])[-12:]),
+                "question": query,
+            })
             return response
         except Exception as e:
             logger.error(f"Error generating general response: {str(e)}")
