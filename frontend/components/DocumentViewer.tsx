@@ -122,7 +122,8 @@ export default function DocumentViewer({ target, onClose }: { target: ViewerTarg
       {detail && <div className="viewer-zoom" aria-label="Page zoom">
         <button type="button" className="outline-action" aria-pressed={textMode} onClick={() => setTextMode(v => !v)}>Read text</button>
         <button type="button" className="outline-action" aria-label="Zoom out" disabled={textMode || zoom <= 100} onClick={() => setZoom(v => v - 25)}>−</button>
-        <button type="button" className="outline-action" aria-label="Reset zoom" disabled={textMode} onClick={() => setZoom(100)}>{zoom === 100 ? "Fit page" : zoom + "%"}</button>
+        <button type="button" className="outline-action" disabled={textMode} onClick={() => setZoom(100)}>Fit page</button>
+        <span aria-live="polite">{zoom}%</span>
         <button type="button" className="outline-action" aria-label="Zoom in" disabled={textMode || zoom >= 250} onClick={() => setZoom(v => v + 25)}>+</button>
       </div>}
       <div className="viewer-canvas" tabIndex={0} role="region" aria-label="Scrollable PDF page" aria-busy={!metaError && (!detail || (textMode ? textLoading : loading))}>
