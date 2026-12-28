@@ -29,8 +29,12 @@ export default function DocumentViewer({ target, onClose }: { target: ViewerTarg
 
   useEffect(() => {
     const node = dialog.current;
+    const previousFocus = document.activeElement;
     node?.showModal();
-    return () => { if (node?.open) node.close(); };
+    return () => {
+      if (node?.open) node.close();
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
+    };
   }, []);
 
   useEffect(() => {

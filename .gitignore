@@ -8,3 +8,4 @@ app/data/
 node_modules/
 .next/
 *.wav
+test-artifacts/

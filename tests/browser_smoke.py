@@ -1,0 +1,150 @@
+"""Playwright smoke test against the built Next.js app and synthetic API."""
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import time
+from urllib.request import urlopen
+
+import fitz
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+ARTIFACTS = ROOT / "test-artifacts"
+
+
+def pdf_bytes(text):
+    with fitz.open() as doc:
+        doc.new_page().insert_text((72, 80), text)
+        doc.new_page().insert_text((72, 80), "Page two: fictional verification fixture.")
+        return doc.tobytes()
+
+
+def wait_ready(url, proc):
+    for _ in range(100):
+        if proc.poll() is not None:
+            raise RuntimeError(f"Service exited while waiting for {url}")
+        try:
+            with urlopen(url, timeout=1) as response:
+                if response.status == 200:
+                    return
+        except OSError:
+            time.sleep(0.3)
+    raise RuntimeError(f"Service never became ready: {url}")
+
+
+def upload(page, data):
+    page.get_by_role("navigation").get_by_role("button", name="Upload PDF").click()
+    page.locator('input[type="file"]').set_input_files({
+        "name": "Guide.pdf", "mimeType": "application/pdf", "buffer": data,
+    })
+
+
+def verify_no_overflow(page):
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), "Page-level horizontal overflow"
+
+
+def main():
+    ARTIFACTS.mkdir(exist_ok=True)
+    with TemporaryDirectory() as tmp:
+        env = dict(os.environ, PAGETRACE_FIXTURE_DIR=tmp, NEXT_TELEMETRY_DISABLED="1")
+        with (ARTIFACTS / "backend.log").open("w") as api_log, (ARTIFACTS / "frontend.log").open("w") as site_log:
+            api = subprocess.Popen([sys.executable, "tests/browser_fixture.py"], cwd=ROOT, env=env,
+                                   stdout=api_log, stderr=subprocess.STDOUT)
+            site = subprocess.Popen(["npm", "run", "start"], cwd=ROOT / "frontend", env=env,
+                                    stdout=site_log, stderr=subprocess.STDOUT)
+            try:
+                wait_ready("http://127.0.0.1:8000/health", api)
+                wait_ready("http://localhost:3000", site)
+                with sync_playwright() as playwright:
+                    browser = playwright.chromium.launch()
+                    context = browser.new_context(viewport={"width": 1440, "height": 900}, accept_downloads=True)
+                    page = context.new_page()
+                    errors = []
+                    page.on("pageerror", lambda error: errors.append(str(error)))
+
+                    first = pdf_bytes("Inspection interval: 30 days.")
+                    second = pdf_bytes("Inspection interval: 60 days.")
+                    page.goto("http://localhost:3000")
+                    expect(page.get_by_text("No registered documents")).to_be_visible()
+                    upload(page, first)
+                    expect(page.get_by_text("Guide.pdf — Indexed · revision 1", exact=True)).to_be_visible()
+                    page.get_by_role("button", name="Open document library").click()
+                    expect(page.get_by_role("button", name="Guide.pdf")).to_be_visible()
+                    search = page.get_by_role("searchbox", name="Search filenames")
+                    search.fill("no-match")
+                    expect(page.get_by_text("No documents match these filters.")).to_be_visible()
+                    search.fill("Guide")
+                    expect(page.get_by_role("button", name="Guide.pdf")).to_be_visible()
+                    page.get_by_label("Status", exact=True).select_option("failed")
+                    expect(page.get_by_text("No documents match these filters.")).to_be_visible()
+                    page.get_by_label("Status", exact=True).select_option("all")
+                    verify_no_overflow(page)
+                    page.screenshot(path=str(ARTIFACTS / "desktop-library.png"), full_page=True)
+                    print("PASS: real upload, catalogue, filename search and status filters", flush=True)
+
+                    page.get_by_role("navigation").get_by_role("button", name="Research").click()
+                    page.get_by_role("textbox", name="Question").fill("What is the inspection interval?")
+                    page.get_by_role("button", name="Send question").click()
+                    expect(page.get_by_text("Inspection interval: 30 days.", exact=False).first).to_be_visible()
+                    citation = page.get_by_role("button", name="Open citation 1: Guide.pdf, page 1")
+                    expect(citation).to_be_visible()
+                    citation.click()
+                    dialog = page.get_by_role("dialog")
+                    expect(dialog).to_be_visible()
+                    expect(dialog.get_by_text("Revision 1", exact=True)).to_be_visible()
+                    expect(dialog.get_by_role("img")).to_be_visible()
+                    page.wait_for_function("document.querySelector('.viewer-canvas img')?.naturalWidth > 0")
+                    expect(dialog.get_by_role("button", name="Previous page")).to_be_disabled()
+                    dialog.get_by_role("button", name="Next page").click()
+                    expect(dialog.get_by_text("Page 2 of 2")).to_be_visible()
+                    expect(dialog.get_by_role("button", name="Next page")).to_be_disabled()
+                    page.keyboard.press("Escape")
+                    expect(dialog).to_have_count(0)
+                    expect(citation).to_be_focused()
+                    print("PASS: citation viewer, page controls and Escape/focus restoration", flush=True)
+
+                    upload(page, second)
+                    expect(page.get_by_text("Guide.pdf — Indexed · revision 2", exact=True)).to_be_visible()
+                    page.get_by_role("navigation").get_by_role("button", name="Research").click()
+                    citation.click()
+                    expect(dialog.get_by_text("Revision 1", exact=True)).to_be_visible()
+                    expect(dialog.get_by_role("img")).to_be_visible()
+                    with page.expect_download() as event:
+                        dialog.get_by_role("link", name="Original PDF").click()
+                    assert Path(event.value.path()).read_bytes() == first, "Citation downloaded the wrong PDF revision"
+                    page.screenshot(path=str(ARTIFACTS / "desktop-citation-viewer.png"), full_page=True)
+                    dialog.get_by_role("button", name="Close document viewer").click()
+                    print("PASS: historic citation downloads exact original after replacement", flush=True)
+
+                    page.get_by_role("navigation").get_by_role("button", name="Library").click()
+                    expect(page.get_by_text("Rev 2", exact=False).first).to_be_visible()
+                    page.get_by_role("button", name="Guide.pdf").click()
+                    expect(page.get_by_role("button", name="View PDF")).to_have_count(2)
+                    page.set_viewport_size({"width": 390, "height": 844})
+                    verify_no_overflow(page)
+                    page.screenshot(path=str(ARTIFACTS / "mobile-library.png"), full_page=True)
+                    page.get_by_role("button", name="View PDF").first.click()
+                    expect(dialog).to_be_visible()
+                    expect(dialog.get_by_role("img")).to_be_visible()
+                    assert dialog.evaluate("(el) => el.getBoundingClientRect().width <= window.innerWidth"), "Mobile dialog overflow"
+                    page.screenshot(path=str(ARTIFACTS / "mobile-viewer.png"), full_page=True)
+                    page.keyboard.press("Escape")
+                    expect(dialog).to_have_count(0)
+                    verify_no_overflow(page)
+                    assert not errors, f"Unhandled browser errors: {errors}"
+                    print("PASS: mobile library, viewer, layout bounds and no uncaught browser errors", flush=True)
+                    browser.close()
+            finally:
+                for process in (site, api):
+                    process.terminate()
+                    try:
+                        process.wait(timeout=8)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
+
+
+if __name__ == "__main__":
+    main()
