@@ -1,6 +1,7 @@
 from pathlib import Path
 from app.api.documents import document_router
 from app.core.document_registry import DocumentRegistry
+from app.core.security import LOCAL_ORIGINS, add_local_guards
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
@@ -27,11 +28,13 @@ app = FastAPI(
 # Add CORS middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],  
-    allow_credentials=True,
-    allow_methods=["*"], 
-    allow_headers=["*"],  
+    allow_origins=list(LOCAL_ORIGINS),
+    allow_credentials=False,
+    allow_methods=["GET", "POST"], 
+    allow_headers=["Content-Type"],  
 )
+
+add_local_guards(app)
 
 # Initialize RAG pipeline
 rag_pipeline = None
@@ -46,7 +49,7 @@ async def startup_event():
         rag_pipeline = RAGPipeline()
         logger.info("RAG pipeline initialized successfully")
     except Exception as e:
-        logger.error(f"Failed to initialize RAG pipeline: {str(e)}")
+        logger.error("RAG initialization failed (%s)", type(e).__name__)
         raise
 
 @app.get("/")
@@ -65,7 +68,7 @@ async def chat(request: ChatRequest):
         answer, sources = await rag_pipeline.answer_with_sources(request.message, request.chat_history)
         return ChatResponse(response=answer, sources=sources)
     except Exception as e:
-        logger.error(f"Error generating response: {str(e)}")
+        logger.error("RAG request failed (%s)", type(e).__name__)
         raise HTTPException(status_code=500, detail="The assistant could not respond. Check the service and retry.")
 
 @app.post("/general-chat/", response_model=ChatResponse)
@@ -85,7 +88,7 @@ async def general_chat(request: ChatRequest):
             sources=[]  # No sources for general chat
         )
     except Exception as e:
-        logger.error(f"Error generating response: {str(e)}")
+        logger.error("RAG request failed (%s)", type(e).__name__)
         raise HTTPException(status_code=500, detail="The assistant could not respond. Check the service and retry.")
 
 if __name__ == "__main__":

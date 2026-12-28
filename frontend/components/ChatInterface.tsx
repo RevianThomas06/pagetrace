@@ -158,7 +158,7 @@ export default function ChatInterface({ mode }: { mode: Mode }) {
   }
   function sourceAction(source: Source) {
     return source.document_id && source.version_id ? (
-      <button className="source-link" type="button" onClick={() => openSource(source)}>Open original page</button>
+      <button className="source-link" type="button" onClick={(event) => { event.currentTarget.focus(); openSource(source); }}>Open original page</button>
     ) : !demo && mode === "Documents" ? <small className="legacy-source">Original revision not recorded</small> : null;
   }
   function renderAnswer(entry: Entry) {
@@ -166,7 +166,7 @@ export default function ChatInterface({ mode }: { mode: Mode }) {
       const match = /^\[(\d+)\]$/.exec(part);
       const source = match && entry.sources?.[Number(match[1]) - 1];
       if (source && source.document_id && source.version_id) {
-        return <button key={index} type="button" className="inline-citation" aria-label={`Open citation ${match?.[1]}: ${source.file_name}, page ${source.page_number ?? 1}`} onClick={() => openSource(source)}>{part}</button>;
+        return <button key={index} type="button" className="inline-citation" aria-label={`Open citation ${match?.[1]}: ${source.file_name}, page ${source.page_number ?? 1}`} onClick={(event) => { event.currentTarget.focus(); openSource(source); }}>{part}</button>;
       }
       return part;
     });

@@ -6,7 +6,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import Response
 from pathlib import Path
 from urllib.parse import quote
-from app.core.document_viewer import RevisionUnavailable, verified_revision, pdf_metadata, render_page
+from app.core.document_viewer import RevisionUnavailable, verified_revision, pdf_metadata, render_page, page_text
 from app.core.document_registry import DocumentRegistry
 from app.core.pdf_processor import process_pdf
 from app.core.uploads import staged_pdf, InvalidPDF, TooLarge
@@ -63,6 +63,17 @@ def document_router(registry: DocumentRegistry, get_pipeline, upload_root=None, 
         return Response(png, media_type="image/png", headers={
             "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
         })
+
+    @router.get("/documents/{document_id}/versions/{version_id}/pages/{page}/text/")
+    async def revision_page_text(document_id: str, version_id: str, page: int):
+        _, data = await asyncio.to_thread(revision_bytes, document_id, version_id)
+        try:
+            text = await asyncio.to_thread(page_text, data, page)
+        except IndexError as exc:
+            raise HTTPException(404, "Page not found.") from exc
+        except RevisionUnavailable as exc:
+            raise HTTPException(422, "Page text unavailable.") from exc
+        return {"text": text}
 
     @router.get("/documents/{document_id}/versions/{version_id}/file/")
     async def revision_file(document_id: str, version_id: str):

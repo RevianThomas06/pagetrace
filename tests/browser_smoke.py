@@ -1,5 +1,6 @@
 """Playwright smoke test against the built Next.js app and synthetic API."""
 import os
+import json
 import re
 from pathlib import Path
 import subprocess
@@ -12,7 +13,8 @@ import fitz
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-ARTIFACTS = ROOT / "test-artifacts"
+BROWSER = os.getenv("PAGETRACE_BROWSER", "chromium")
+ARTIFACTS = ROOT / "test-artifacts" / BROWSER
 
 
 def pdf_bytes(text):
@@ -46,8 +48,21 @@ def verify_no_overflow(page):
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), "Page-level horizontal overflow"
 
 
+def accessibility(page, name):
+    script = ROOT / "frontend/node_modules/axe-core/axe.min.js"
+    if not script.exists():
+        raise RuntimeError("Install frontend dependencies, including axe-core")
+    page.add_script_tag(path=str(script))
+    violations = page.evaluate("""async () => (await axe.run(document, {
+        runOnly: {type: 'tag', values: ['wcag2a','wcag2aa','wcag21a','wcag21aa']}
+    })).violations.map(v => ({id: v.id, impact: v.impact, nodes: v.nodes.map(n => n.target)}))""")
+    (ARTIFACTS / (name + "-axe.json")).write_text(json.dumps(violations, indent=2))
+    assert not violations, f"Accessibility violations on {name}: {violations}"
+    print(f"PASS: axe WCAG A/AA automated rules ({name})", flush=True)
+
+
 def main():
-    ARTIFACTS.mkdir(exist_ok=True)
+    ARTIFACTS.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory() as tmp:
         env = dict(os.environ, PAGETRACE_FIXTURE_DIR=tmp, NEXT_TELEMETRY_DISABLED="1")
         with (ARTIFACTS / "backend.log").open("w") as api_log, (ARTIFACTS / "frontend.log").open("w") as site_log:
@@ -59,7 +74,9 @@ def main():
                 wait_ready("http://127.0.0.1:8000/health", api)
                 wait_ready("http://localhost:3000", site)
                 with sync_playwright() as playwright:
-                    browser = playwright.chromium.launch()
+                    browser_type = getattr(playwright, BROWSER)
+                    executable = os.getenv("PAGETRACE_BROWSER_EXECUTABLE")
+                    browser = browser_type.launch(**({"executable_path": executable} if executable else {}))
                     context = browser.new_context(viewport={"width": 1440, "height": 900}, accept_downloads=True)
                     page = context.new_page()
                     errors = []
@@ -70,6 +87,7 @@ def main():
                     second = pdf_bytes("Inspection interval: 60 days.")
                     page.goto("http://localhost:3000")
                     expect(page.get_by_text("No registered documents")).to_be_visible()
+                    accessibility(page, "empty-library")
                     upload(page, first)
                     expect(page.get_by_text("Guide.pdf — Indexed · revision 1", exact=True)).to_be_visible()
                     page.get_by_role("button", name="Open document library").click()
@@ -84,6 +102,7 @@ def main():
                     page.get_by_role("combobox", name="Status", exact=True).select_option("all")
                     verify_no_overflow(page)
                     page.screenshot(path=str(ARTIFACTS / "desktop-library.png"), full_page=True)
+                    accessibility(page, "desktop-library")
                     print("PASS: real upload, catalogue, filename search and status filters", flush=True)
 
                     page.get_by_role("navigation").get_by_role("button", name="Research").click()
@@ -92,6 +111,7 @@ def main():
                     expect(page.get_by_text("Inspection interval: 30 days.", exact=False).first).to_be_visible()
                     citation = page.get_by_role("button", name="Open citation 1: Guide.pdf, page 1")
                     expect(citation).to_be_visible()
+                    accessibility(page, "research")
                     citation.click()
                     dialog = page.get_by_role("dialog")
                     expect(dialog).to_be_visible()
@@ -99,6 +119,13 @@ def main():
                     expect(dialog.get_by_role("img", name=re.compile(r"^Page \d+ of "))).to_be_visible()
                     page.wait_for_function("document.querySelector('.viewer-canvas img')?.naturalWidth > 0")
                     expect(dialog.get_by_role("button", name="Previous page")).to_be_disabled()
+                    accessibility(page, "viewer")
+                    dialog.get_by_role("button", name="Read text").click()
+                    expect(dialog.get_by_text("Inspection interval: 30 days.", exact=True)).to_be_visible()
+                    dialog.get_by_role("button", name="Read text").click()
+                    dialog.get_by_role("button", name="Zoom in").click()
+                    expect(dialog.get_by_role("button", name="Reset zoom")).to_have_text("125%")
+                    dialog.get_by_role("button", name="Reset zoom").click()
                     dialog.get_by_role("button", name="Next page").click()
                     expect(dialog.get_by_text("Page 2 of 2")).to_be_visible()
                     expect(dialog.get_by_role("button", name="Next page")).to_be_disabled()
@@ -127,11 +154,14 @@ def main():
                     page.set_viewport_size({"width": 390, "height": 844})
                     verify_no_overflow(page)
                     page.screenshot(path=str(ARTIFACTS / "mobile-library.png"), full_page=True)
+                    accessibility(page, "mobile-library")
+                    assert page.locator(".library-table-scroll").evaluate("(el) => el.scrollWidth <= el.clientWidth + 1"), "Mobile catalogue scrolls horizontally"
                     page.get_by_role("button", name="View PDF").first.click()
                     expect(dialog).to_be_visible()
                     expect(dialog.get_by_role("img", name=re.compile(r"^Page \d+ of "))).to_be_visible()
                     assert dialog.evaluate("(el) => el.getBoundingClientRect().width <= window.innerWidth"), "Mobile dialog overflow"
                     page.screenshot(path=str(ARTIFACTS / "mobile-viewer.png"), full_page=True)
+                    accessibility(page, "mobile-viewer")
                     page.keyboard.press("Escape")
                     expect(dialog).to_have_count(0)
                     verify_no_overflow(page)

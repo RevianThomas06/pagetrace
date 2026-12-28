@@ -24,6 +24,11 @@ export default function DocumentViewer({ target, onClose }: { target: ViewerTarg
   const [metaError, setMetaError] = useState("");
   const [pageError, setPageError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [textMode, setTextMode] = useState(false);
+  const [pageText, setPageText] = useState("");
+  const [textError, setTextError] = useState("");
+  const [textLoading, setTextLoading] = useState(false);
+  const [zoom, setZoom] = useState(100);
   const [retry, setRetry] = useState(0);
   const base = API_ENDPOINTS.DOCUMENT_VERSION(target.documentId, target.versionId);
 
@@ -83,6 +88,20 @@ export default function DocumentViewer({ target, onClose }: { target: ViewerTarg
     };
   }, [base, detail, page, retry]);
 
+  useEffect(() => {
+    if (!detail || !textMode) return;
+    const controller = new AbortController();
+    setTextLoading(true);
+    setTextError("");
+    setPageText("");
+    fetch(base + "pages/" + page + "/text/", {signal: controller.signal})
+      .then(async res => { if (!res.ok) throw Error(); return res.json(); })
+      .then(data => { if (!controller.signal.aborted) setPageText(data.text); })
+      .catch(() => { if (!controller.signal.aborted) setTextError("Extracted text could not be loaded."); })
+      .finally(() => { if (!controller.signal.aborted) setTextLoading(false); });
+    return () => controller.abort();
+  }, [base, detail, page, textMode, retry]);
+
   return (
     <dialog ref={dialog} className="revision-viewer" aria-labelledby="viewer-title" onCancel={(event) => { event.preventDefault(); onClose(); }}>
       <div className="viewer-header">
@@ -100,11 +119,17 @@ export default function DocumentViewer({ target, onClose }: { target: ViewerTarg
         <span aria-live="polite">Page {page} of {detail.page_count}</span>
         <button type="button" className="outline-action" aria-label="Next page" disabled={page >= detail.page_count} onClick={() => setPage((p) => p + 1)}><ChevronRight aria-hidden="true" size={18} /></button>
       </div>}
-      <div className="viewer-canvas" aria-busy={!metaError && (!detail || loading)}>
-        {metaError || pageError ? (
+      {detail && <div className="viewer-zoom" aria-label="Page zoom">
+        <button type="button" className="outline-action" aria-pressed={textMode} onClick={() => setTextMode(v => !v)}>Read text</button>
+        <button type="button" className="outline-action" aria-label="Zoom out" disabled={textMode || zoom <= 100} onClick={() => setZoom(v => v - 25)}>−</button>
+        <button type="button" className="outline-action" aria-label="Reset zoom" disabled={textMode} onClick={() => setZoom(100)}>{zoom === 100 ? "Fit page" : zoom + "%"}</button>
+        <button type="button" className="outline-action" aria-label="Zoom in" disabled={textMode || zoom >= 250} onClick={() => setZoom(v => v + 25)}>+</button>
+      </div>}
+      <div className="viewer-canvas" tabIndex={0} role="region" aria-label="Scrollable PDF page" aria-busy={!metaError && (!detail || (textMode ? textLoading : loading))}>
+        {detail && textMode ? (textError ? <p role="alert">{textError}</p> : textLoading ? <p role="status">Loading extracted text…</p> : <div className="viewer-text"><p className="note">Extracted text may omit images, tables or reading order. Original page remains available.</p><p>{pageText || "No extractable text on this page."}</p></div>) : metaError || pageError ? (
           <div className="viewer-error"><p role="alert">{metaError || pageError}</p><button type="button" className="outline-action" onClick={() => setRetry((value) => value + 1)}>Retry</button></div>
         ) : !detail || loading ? <p role="status">Loading original page…</p> :
-          image ? <img src={image} alt={`Page ${page} of ${detail.filename}, revision ${detail.revision}`} /> : null}
+          image ? <div className="viewer-sheet" style={{width: zoom + "%"}}><img src={image} alt={`Page ${page} of ${detail.filename}, revision ${detail.revision}`} /></div> : null}
       </div>
     </dialog>
   );

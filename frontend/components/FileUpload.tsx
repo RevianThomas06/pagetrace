@@ -58,9 +58,9 @@ export default function FileUpload() {
         </div>
       </div>
       <section>
-        <div className="drop" {...drop.getRootProps()}>
-          <input {...drop.getInputProps()} />
-          <Upload />
+        <div className="drop" {...drop.getRootProps({ role: "button", "aria-label": "Choose PDF files", "aria-disabled": busy })}>
+          <input {...drop.getInputProps({ "aria-label": "PDF files" })} />
+          <Upload aria-hidden="true" />
           <h2>{busy ? "Indexing…" : "Drop PDFs here or browse"}</h2>
           <p>
             Use text-based PDFs up to 20 MB approved for processing through

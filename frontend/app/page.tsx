@@ -21,6 +21,7 @@ export default function Home() {
   }, []);
   return (
     <>
+      <a className="skip-link" href="#workspace-content" onClick={(event) => {event.preventDefault(); document.getElementById("workspace-content")?.focus();}}>Skip to workspace</a>
       <header>
         <div>
           <strong>
@@ -32,7 +33,7 @@ export default function Home() {
           <span>Document workspace</span>
         </div>
       </header>
-      <main>
+      <main id="workspace">
         <nav aria-label="PageTrace workspaces">
           {tabs.map((label, i) => {
             const Icon = icons[i];
@@ -44,14 +45,14 @@ export default function Home() {
                   if (mode !== label) window.location.hash = sections[i];
                 }}
               >
-                <Icon size={17} />
+                <Icon size={17} aria-hidden="true" />
                 {label === "Documents" ? "Research" : label}
               </button>
             );
           })}
         </nav>
         {tabs.map((label) => (
-          <div key={label} hidden={label !== mode}>
+          <div key={label} hidden={label !== mode} id={label === mode ? "workspace-content" : undefined} tabIndex={label === mode ? -1 : undefined}>
             {label === "Library" ? (
               <DocumentLibrary active={mode === label} />
             ) : label === "Upload PDF" ? (

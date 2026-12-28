@@ -79,6 +79,14 @@ class ViewerTests(TestCase):
         for page in (0, 4, -1):
             self.assertEqual(self.client.get(root + f"pages/{page}/").status_code, 404)
 
+    def test_accessible_text_is_revision_specific(self):
+        second = self.upload(self.new_bytes)
+        for revision, expected in ((self.first, "30 days"), (second, "60 days")):
+            route = self.route(revision)
+            self.assertIn(expected, self.client.get(route + "pages/1/text/").json()["text"])
+            self.assertEqual(self.client.get(route + "pages/2/text/").json()["text"], "")
+            self.assertEqual(self.client.get(route + "pages/4/text/").status_code, 404)
+
     def test_version_aware_evidence_includes_exact_id_and_survives_replacement(self):
         before = evidence(self.pipeline.index.search("interval"))
         self.assertEqual(before[0]["version_id"], self.first["version_id"])

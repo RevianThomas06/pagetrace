@@ -1,13 +1,21 @@
 from pydantic import BaseModel, Field
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Literal
+from pydantic import field_validator
 
 class Message(BaseModel):
-    role: str
-    content: str
+    role: Literal["user", "assistant"]
+    content: str = Field(max_length=16000)
 
 class ChatRequest(BaseModel):
-    message: str
-    chat_history: Optional[List[Message]] = Field(default_factory=list)
+    message: str = Field(min_length=1, max_length=4000)
+    chat_history: Optional[List[Message]] = Field(default_factory=list, max_length=12)
+
+    @field_validator("message")
+    @classmethod
+    def non_blank(cls, value: str):
+        if not value.strip():
+            raise ValueError("Question cannot be blank")
+        return value.strip()
 
 class Source(BaseModel):
     file_name: str

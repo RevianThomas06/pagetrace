@@ -62,3 +62,20 @@ def render_page(data: bytes, page: int) -> bytes:
         raise
     except Exception as exc:
         raise RevisionUnavailable("Cannot render PDF page") from exc
+
+
+def page_text(data: bytes, page: int) -> str:
+    try:
+        with fitz.open(stream=data, filetype="pdf") as document:
+            if document.needs_pass:
+                raise RevisionUnavailable("Encrypted PDF")
+            if not 1 <= page <= document.page_count:
+                raise IndexError("Page outside document")
+            text = document[page - 1].get_text(sort=True)
+            if len(text) > 200_000:
+                raise RevisionUnavailable("Page text exceeds limit")
+            return text
+    except (IndexError, RevisionUnavailable):
+        raise
+    except Exception as exc:
+        raise RevisionUnavailable("Cannot extract page text") from exc

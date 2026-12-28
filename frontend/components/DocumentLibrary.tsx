@@ -45,6 +45,7 @@ export default function DocumentLibrary({ active }: { active: boolean }) {
   const [viewer, setViewer] = useState<ViewerTarget | null>(null);
   const [rows, setRows] = useState<DocumentRow[]>([]);
   const [query, setQuery] = useState("");
+  const [pageIndex, setPageIndex] = useState(0);
   const [filter, setFilter] = useState("all");
   const [refresh, setRefresh] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -106,6 +107,10 @@ export default function DocumentLibrary({ active }: { active: boolean }) {
     doc.filename.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()) &&
     (filter === "all" || doc.index_status === filter)
   ), [rows, query, filter]);
+  const pageSize = 50;
+  const lastPage = Math.max(0, Math.ceil(visible.length / pageSize) - 1);
+  const currentPage = Math.min(pageIndex, lastPage);
+  const pageRows = visible.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
   const detail = rows.find((row) => row.id === selected);
   const openUpload = () => { window.location.hash = "upload"; };
 
@@ -126,18 +131,18 @@ export default function DocumentLibrary({ active }: { active: boolean }) {
         <div className="library-toolbar">
           <label className="library-search">
             <Search size={17} aria-hidden="true" />
-            <input type="search" aria-label="Search filenames" placeholder="Search filenames" value={query} onChange={(event) => setQuery(event.target.value)} />
+            <input type="search" aria-label="Search filenames" placeholder="Search filenames" value={query} onChange={(event) => {setQuery(event.target.value); setPageIndex(0);}} />
           </label>
           <label className="library-filter">
             <span>Status</span>
-            <select aria-label="Status" value={filter} onChange={(event) => setFilter(event.target.value)}>
+            <select aria-label="Status" value={filter} onChange={(event) => {setFilter(event.target.value); setPageIndex(0);}}>
               <option value="all">All</option>
               <option value="indexed">Indexed</option>
               <option value="indexing">Pending index</option>
               <option value="failed">Needs review</option>
             </select>
           </label>
-          {!loading && !error && <span className="library-count">{visible.length} of {rows.length} documents</span>}
+          {!loading && !error && <span className="library-count" aria-live="polite">{visible.length} of {rows.length} documents</span>}
         </div>
         {loading ? <p role="status" className="library-message">Loading documents…</p> :
           error ? <p role="alert" className="library-message">{error}</p> :
@@ -148,20 +153,25 @@ export default function DocumentLibrary({ active }: { active: boolean }) {
             <button className="primary-action" type="button" onClick={openUpload}>Upload a PDF</button>
           </div> : !visible.length ? <p className="library-message" role="status">No documents match these filters.</p> :
           <div className="library-table-scroll">
-            <table className="library-table">
-              <thead><tr><th scope="col">Document</th><th scope="col">Status</th><th scope="col">Current revision</th><th scope="col">Size</th><th scope="col">Last upload</th></tr></thead>
-              <tbody>{visible.map((doc) => (
-                <tr key={doc.id} className={selected === doc.id ? "row-selected" : ""}>
-                  <td><button className="document-name" type="button" aria-expanded={selected === doc.id} onClick={() => setSelected((id) => id === doc.id ? null : doc.id)}>
+            <table className="library-table" role="table">
+              <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Document</th><th role="columnheader" scope="col">Status</th><th role="columnheader" scope="col">Current revision</th><th role="columnheader" scope="col">Size</th><th role="columnheader" scope="col">Last upload</th></tr></thead>
+              <tbody role="rowgroup">{pageRows.map((doc) => (
+                <tr role="row" key={doc.id} className={selected === doc.id ? "row-selected" : ""}>
+                  <td role="cell" data-label="Document"><button className="document-name" type="button" aria-expanded={selected === doc.id} onClick={() => setSelected((id) => id === doc.id ? null : doc.id)}>
                     <FileText size={17} aria-hidden="true" /><span>{doc.filename}</span><ChevronRight size={15} aria-hidden="true" />
                   </button></td>
-                  <td><span className={"library-status status-" + doc.index_status}>{statusLabel(doc.index_status)}</span></td>
-                  <td>{doc.revision === null ? "—" : "Rev " + doc.revision}<small>{doc.version_count} {doc.version_count === 1 ? "version" : "versions"}</small></td>
-                  <td>{sizeLabel(doc.size_bytes)}</td>
-                  <td>{dateLabel(doc.last_attempt_at)}</td>
+                  <td role="cell" data-label="Status"><span className={"library-status status-" + doc.index_status}>{statusLabel(doc.index_status)}</span></td>
+                  <td role="cell" data-label="Current revision">{doc.revision === null ? "—" : "Rev " + doc.revision}<small>{doc.version_count} {doc.version_count === 1 ? "version" : "versions"}</small></td>
+                  <td role="cell" data-label="Size">{sizeLabel(doc.size_bytes)}</td>
+                  <td role="cell" data-label="Last upload">{dateLabel(doc.last_attempt_at)}</td>
                 </tr>
               ))}</tbody>
             </table>
+            {lastPage > 0 && <div className="library-pagination" aria-label="Document pages">
+              <span aria-live="polite">{currentPage * pageSize + 1}–{Math.min((currentPage + 1) * pageSize, visible.length)} of {visible.length}</span>
+              <button type="button" className="outline-action" disabled={currentPage === 0} onClick={() => setPageIndex(currentPage - 1)}>Previous</button>
+              <button type="button" className="outline-action" disabled={currentPage >= lastPage} onClick={() => setPageIndex(currentPage + 1)}>Next</button>
+            </div>}
           </div>}
       </section>
       {detail && !error && <section className="library-history" aria-label="Revision history">
@@ -173,7 +183,7 @@ export default function DocumentLibrary({ active }: { active: boolean }) {
             <div><strong>Revision {version.revision}</strong>{version.is_current && <span className="current-revision">Current</span>}<small>{dateLabel(version.indexed_at)} · {sizeLabel(version.size_bytes)}</small></div>
             <div className="revision-actions">
               <code title={version.sha256}>{version.sha256.slice(0, 12)}</code>
-              <button className="outline-action" type="button" onClick={() => setViewer({ documentId: detail.id, versionId: version.id, filename: detail.filename })}>View PDF</button>
+              <button className="outline-action" type="button" onClick={(event) => { event.currentTarget.focus(); setViewer({ documentId: detail.id, versionId: version.id, filename: detail.filename }); }}>View PDF</button>
             </div>
           </li>)}</ol>}
         <p className="library-footnote">Only the current revision is searchable in the existing document assistant.</p>

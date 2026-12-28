@@ -1,13 +1,9 @@
 name: PageTrace quality checks
 on:
   push:
-    branches:
-      - main
-      - develop/v2
+    branches: [main, develop/v2]
   pull_request:
-    branches:
-      - main
-      - develop/v2
+    branches: [main, develop/v2]
 permissions:
   contents: read
 concurrency:
@@ -15,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   backend:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -29,43 +25,41 @@ jobs:
       - run: python -m compileall -q app
   frontend:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: frontend
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
     env:
       NEXT_TELEMETRY_DISABLED: "1"
+      PAGETRACE_BROWSER: ${{ matrix.browser }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci --no-audit --no-fund
+        working-directory: frontend
       - run: npm run build
+        working-directory: frontend
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install browser verification dependencies
-        working-directory: .
-        run: python -m pip install -r requirements-test.txt "uvicorn>=0.25.0" "playwright==1.51.0"
-      - name: Install Chromium
-        working-directory: .
-        run: python -m playwright install --with-deps chromium
-      - name: Exercise document workflows on desktop and mobile
-        working-directory: .
-        run: python tests/browser_smoke.py
-      - name: Preserve synthetic verification screenshots and logs
+      - run: python -m pip install -r requirements-test.txt "uvicorn>=0.25.0" "playwright==1.51.0"
+      - run: python -m playwright install --with-deps "${{ matrix.browser }}"
+      - run: python tests/browser_smoke.py
+      - name: Preserve screenshots, axe results and logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pagetrace-browser-verification
+          name: pagetrace-browser-${{ matrix.browser }}
           path: test-artifacts/
           if-no-files-found: warn
           retention-days: 14
   chroma:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       ANONYMIZED_TELEMETRY: "False"
@@ -77,7 +71,54 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
       - run: python -m pip install -r requirements.txt
-      - name: Verify production backend imports
-        run: python -c "from app.main import app; print(app.title)"
-      - name: Verify actual Chroma with deterministic local embeddings
-        run: python tests/chroma_integration.py
+      - run: python -c "from app.main import app; print(app.title)"
+      - run: python tests/chroma_integration.py
+      - run: python tests/collection_benchmark.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pagetrace-performance
+          path: test-artifacts/collection-benchmark.json
+  security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install bandit pip-audit
+      - run: mkdir -p test-artifacts
+      - name: Python static security scan
+        run: bandit -r app -lll -iii -f json -o test-artifacts/bandit.json
+      - name: Python dependency audit (known findings fail release gate)
+        if: always()
+        run: pip-audit -r requirements.txt -f json -o test-artifacts/pip-audit.json
+      - name: JavaScript dependency audit
+        if: always()
+        run: cd frontend && npm audit --package-lock-only --audit-level=high --json > ../test-artifacts/npm-audit.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pagetrace-security
+          path: test-artifacts/
+          if-no-files-found: warn
+  live-openai:
+    # Explicitly enable this only for an authorized synthetic paid test.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop/v2' && vars.PAGETRACE_RUN_LIVE == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+      ANONYMIZED_TELEMETRY: "False"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements.txt
+      - run: python tests/live_openai.py
