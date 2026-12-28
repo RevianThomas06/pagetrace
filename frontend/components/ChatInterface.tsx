@@ -1,8 +1,9 @@
 "use client";
 import { FormEvent, useState, useEffect, useRef } from "react";
 import { Send, FileText, Trash2, Square } from "lucide-react";
+import DocumentViewer, { ViewerTarget } from "./DocumentViewer";
 import { API_ENDPOINTS } from "../app/api/config";
-type Source = { file_name: string; page_number?: number; text: string };
+type Source = { file_name: string; page_number?: number | null; text: string; document_id?: string | null; version_id?: string | null; evidence_id?: string | null };
 type Entry = {
   role: "user" | "assistant";
   content: string;
@@ -45,12 +46,16 @@ function valid(s: any): s is Source {
   return (
     typeof s?.file_name === "string" &&
     typeof s?.text === "string" &&
-    (!s.page_number || Number.isInteger(s.page_number))
+    (s.page_number == null || (Number.isInteger(s.page_number) && s.page_number > 0)) &&
+    (s.document_id == null || typeof s.document_id === "string") &&
+    (s.version_id == null || typeof s.version_id === "string") &&
+    (s.evidence_id == null || typeof s.evidence_id === "string")
   );
 }
 export default function ChatInterface({ mode }: { mode: Mode }) {
   const demo = mode === "Sample",
     key = mode === "Documents" ? "rag-chatbot-history" : "cara-general-v2";
+  const [viewer, setViewer] = useState<ViewerTarget | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]),
     [input, setInput] = useState(""),
     [error, setError] = useState(""),
@@ -146,6 +151,26 @@ export default function ChatInterface({ mode }: { mode: Mode }) {
     }
   }
   const sources = entries[entries.length - 1]?.sources || [];
+  function openSource(source: Source) {
+    if (source.document_id && source.version_id) {
+      setViewer({ documentId: source.document_id, versionId: source.version_id, page: source.page_number ?? 1, filename: source.file_name });
+    }
+  }
+  function sourceAction(source: Source) {
+    return source.document_id && source.version_id ? (
+      <button className="source-link" type="button" onClick={() => openSource(source)}>Open original page</button>
+    ) : !demo && mode === "Documents" ? <small className="legacy-source">Original revision not recorded</small> : null;
+  }
+  function renderAnswer(entry: Entry) {
+    return entry.content.split(/(\[\d+\])/g).map((part, index) => {
+      const match = /^\[(\d+)\]$/.exec(part);
+      const source = match && entry.sources?.[Number(match[1]) - 1];
+      if (source && source.document_id && source.version_id) {
+        return <button key={index} type="button" className="inline-citation" aria-label={`Open citation ${match?.[1]}: ${source.file_name}, page ${source.page_number ?? 1}`} onClick={() => openSource(source)}>{part}</button>;
+      }
+      return part;
+    });
+  }
   return (
     <>
       <div className="heading">
@@ -198,7 +223,7 @@ export default function ChatInterface({ mode }: { mode: Mode }) {
             {entries.map((e, i) => (
               <article className={e.role} key={i}>
                 <small>{e.role === "user" ? "You" : "PageTrace"}</small>
-                <p>{e.content}</p>
+                <p>{e.role === "assistant" ? renderAnswer(e) : e.content}</p>
                 {e.sources?.length && i < entries.length - 1 ? (
                   <details>
                     <summary>Retrieved passages ({e.sources.length})</summary>
@@ -206,6 +231,7 @@ export default function ChatInterface({ mode }: { mode: Mode }) {
                       <p key={j}>
                         [{j + 1}] {s.file_name} · p. {s.page_number || "—"} —{" "}
                         {s.text}
+                        {sourceAction(s)}
                       </p>
                     ))}
                   </details>
@@ -275,6 +301,7 @@ export default function ChatInterface({ mode }: { mode: Mode }) {
                   [{i + 1}] {s.file_name} · p. {s.page_number ?? "—"}
                 </summary>
                 <p>{s.text}</p>
+                {sourceAction(s)}
               </details>
             ))
           )}
@@ -287,6 +314,7 @@ export default function ChatInterface({ mode }: { mode: Mode }) {
           </div>
         </aside>
       </div>
+      {viewer && <DocumentViewer key={viewer.versionId + ":" + viewer.page} target={viewer} onClose={() => setViewer(null)} />}
     </>
   );
 }

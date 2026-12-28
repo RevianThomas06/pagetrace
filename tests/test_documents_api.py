@@ -19,7 +19,8 @@ class DocumentsAPITests(TestCase):
         self.pipeline = object()
         self.index_ok = True
 
-        async def index_pdf(path, pipeline):
+        async def index_pdf(path, pipeline, provenance):
+            self.last_provenance = provenance
             return self.index_ok
 
         app = FastAPI()

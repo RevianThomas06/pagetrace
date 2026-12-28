@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { FileText, RefreshCw, Search, Upload, ChevronRight } from "lucide-react";
+import DocumentViewer, { ViewerTarget } from "./DocumentViewer";
 import { API_ENDPOINTS } from "../app/api/config";
 
 type DocumentRow = {
@@ -41,6 +42,7 @@ function statusLabel(status: DocumentRow["index_status"]) {
 }
 
 export default function DocumentLibrary({ active }: { active: boolean }) {
+  const [viewer, setViewer] = useState<ViewerTarget | null>(null);
   const [rows, setRows] = useState<DocumentRow[]>([]);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
@@ -169,10 +171,14 @@ export default function DocumentLibrary({ active }: { active: boolean }) {
           !revisions.length ? <p>No successfully indexed revisions yet.</p> :
           <ol className="revision-list">{revisions.map((version) => <li key={version.id}>
             <div><strong>Revision {version.revision}</strong>{version.is_current && <span className="current-revision">Current</span>}<small>{dateLabel(version.indexed_at)} · {sizeLabel(version.size_bytes)}</small></div>
-            <code title={version.sha256}>{version.sha256.slice(0, 12)}</code>
+            <div className="revision-actions">
+              <code title={version.sha256}>{version.sha256.slice(0, 12)}</code>
+              <button className="outline-action" type="button" onClick={() => setViewer({ documentId: detail.id, versionId: version.id, filename: detail.filename })}>View PDF</button>
+            </div>
           </li>)}</ol>}
         <p className="library-footnote">Only the current revision is searchable in the existing document assistant.</p>
       </section>}
+      {active && viewer && <DocumentViewer key={viewer.versionId} target={viewer} onClose={() => setViewer(null)} />}
     </>
   );
 }

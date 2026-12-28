@@ -16,8 +16,8 @@ bytes within that document.
 - A failed indexing attempt does not change the last registered current revision.
 - The original upload endpoint and response message remain compatible.
 - Only the active indexed revision is searchable. Old revisions are catalogued;
-  revision-scoped retrieval, original-PDF viewing and versioned citations are
-  not implemented yet.
+  revision-scoped retrieval is not implemented yet. Original-PDF viewing and
+  versioned citations are available for PDFs indexed after the viewer upgrade.
 - Physical upload storage is not deduplicated; duplicate originals are still
   retained according to the existing upload pipeline.
 - No local filesystem paths are returned by the catalogue API.
@@ -49,3 +49,27 @@ local application, not a tenant-isolated deployment.
 `requirements-test.txt` provides the dependencies required for offline
 unit and stubbed HTTP tests. Real OpenAI/Chroma integration, PostgreSQL and the
 browser build are separate validation gates.
+
+## Revision viewer and evidence identifiers
+
+The ingest route reserves the successful revision identity before extraction
+(existing revision ID or deterministic UUID derived from the document ID and
+content hash). The indexed chunks include both the document and revision ID.
+The returned evidence identifier includes that provenance, original page
+number and passage text. Legacy index entries retain their existing citations
+but do not acquire inferred revision links; re-upload the intended current PDF
+to populate version-aware evidence. A changed revision re-embeds unchanged
+passages as well, so their identity cannot point to a different original.
+
+The revision detail, page PNG and original-download routes resolve both
+document and revision IDs, verify the path is inside the PDF storage directory,
+and verify the original's SHA-256 and byte length. Missing or modified files
+fail closed; the viewer never substitutes a newer file. Page raster dimensions
+are bounded and the original downloads as an attachment. The PDF viewer uses
+server-rendered page images, so PDF text selection and annotation search are
+not implemented. Existing citations without provenance remain read-only
+excerpts. A reported citation is a source reference, not proof of claim support.
+
+The current application is intended for a trusted local workstation. The
+viewer is not a multi-tenant authorization boundary and PDF rendering does not
+yet run in an isolated worker.

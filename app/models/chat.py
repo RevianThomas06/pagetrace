@@ -13,6 +13,9 @@ class Source(BaseModel):
     file_name: str
     page_number: Optional[int] = None
     text: str
+    document_id: Optional[str] = None
+    version_id: Optional[str] = None
+    evidence_id: Optional[str] = None
 
 class ChatResponse(BaseModel):
     response: str

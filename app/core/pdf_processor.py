@@ -37,7 +37,7 @@ async def extract_text_from_pdf(file_path: str) -> List[Dict[str, Any]]:
         logger.error(f"Error extracting text from PDF {file_path}: {str(e)}")
         raise
 
-async def process_pdf(file_path: str, rag_pipeline) -> bool:
+async def process_pdf(file_path: str, rag_pipeline, provenance=None) -> bool:
     """
     Process a PDF file and add it to the RAG pipeline
     
@@ -56,7 +56,11 @@ async def process_pdf(file_path: str, rag_pipeline) -> bool:
             logger.warning(f"No text extracted from PDF: {file_path}")
             return False
         
-        # Add documents to RAG pipeline
+        # Provenance must come from the registered upload, never from the model
+        # or a later filename lookup.
+        if provenance:
+            pages = [dict(page, document_id=provenance["document_id"],
+                          version_id=provenance["version_id"]) for page in pages]
         await rag_pipeline.add_documents(pages)
         
         logger.info(f"Successfully processed PDF: {file_path}")

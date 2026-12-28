@@ -9,7 +9,7 @@
 
 The development branch introduces an experimental offline BM25 baseline and retrieval scoring (recall, precision, reciprocal rank, and nDCG). These are not yet connected to the live chat pipeline. See [architecture decisions](docs/v2/architecture.md) and [workspace interface standards](docs/v2/interface.md). The stable branch remains the existing PDF assistant.
 
-Version 2 also adds a persistent local document library at `/#library`. New uploads are tracked by filename and content hash. Uploading changed content adds an immutable registry revision; uploading the same content reuses its existing revision. Only the most recently indexed content remains searchable through the existing chat pipeline. Pre-v2 PDFs are not imported automatically. See [registry and recovery notes](docs/v2/document-registry.md).
+Version 2 also adds a persistent local document library at `/#library`. New uploads are tracked by filename and content hash. Uploading changed content adds an immutable registry revision; uploading the same content reuses its existing revision. Only the most recently indexed content remains searchable through the existing chat pipeline. Pre-v2 PDFs are not imported automatically. See [registry and recovery notes](docs/v2/document-registry.md). The revision viewer opens exact originals and provides page navigation and original downloads. Newly indexed citations include immutable revision and evidence identifiers; legacy citations are not retroactively linked.
 
 ## What changed
 
@@ -103,6 +103,9 @@ Run `python run.py` to start the local API at `127.0.0.1:8000`. Start the fronte
 | GET | `/` | API welcome response |
 | GET | `/documents/` | List catalogued PDFs and their last indexing status |
 | GET | `/documents/{document_id}/versions/` | List successful revisions and the current revision |
+| GET | `/documents/{document_id}/versions/{version_id}/` | Verified revision metadata and page count |
+| GET | `/documents/{document_id}/versions/{version_id}/pages/{page}/` | Render a verified page as PNG (1-based) |
+| GET | `/documents/{document_id}/versions/{version_id}/file/` | Download the verified original PDF |
 | POST | `/upload-pdf/` | Accept and index an approved PDF |
 | POST | `/chat/` | Ask a question with document retrieval |
 | POST | `/general-chat/` | Ask a question without document retrieval |

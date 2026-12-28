@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
 import sqlite3
-from uuid import uuid4
+from uuid import UUID, uuid4, uuid5
 
 SCHEMA_VERSION = 1
 SCHEMA = """
@@ -103,6 +103,32 @@ class DocumentRegistry:
             )
             return attempt
 
+    def attempt_identity(self, attempt_id: str):
+        """Reserve a stable revision ID before handing text to the index."""
+        with self.connection() as db:
+            attempt = db.execute(
+                "SELECT * FROM ingestion_attempts WHERE id = ?", (attempt_id,)
+            ).fetchone()
+            if attempt is None or attempt["status"] != "indexing":
+                raise ValueError("Attempt is not pending")
+            doc = attempt["document_id"]
+            existing = db.execute(
+                "SELECT id FROM versions WHERE document_id = ? AND sha256 = ?",
+                (doc, attempt["sha256"]),
+            ).fetchone()
+            version_id = existing["id"] if existing else str(uuid5(UUID(doc), attempt["sha256"]))
+            return {"document_id": doc, "version_id": version_id}
+
+    def get_version(self, document_id: str, version_id: str):
+        """Internal lookup only; callers must not serialize storage paths."""
+        with self.connection() as db:
+            row = db.execute("""
+                SELECT v.*, d.filename FROM versions v
+                JOIN documents d ON d.id = v.document_id
+                WHERE v.document_id = ? AND v.id = ?
+            """, (document_id, version_id)).fetchone()
+            return dict(row) if row else None
+
     def complete(self, attempt_id: str):
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -120,7 +146,7 @@ class DocumentRegistry:
             if existing:
                 version_id, revision = existing["id"], existing["revision"]
             else:
-                version_id = str(uuid4())
+                version_id = str(uuid5(UUID(doc), attempt["sha256"]))
                 revision = db.execute(
                     "SELECT COALESCE(MAX(revision), 0) + 1 FROM versions WHERE document_id = ?",
                     (doc,),
