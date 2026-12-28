@@ -91,14 +91,14 @@ export default function DocumentViewer({ target, onClose }: { target: ViewerTarg
           {detail && <small>Revision {detail.revision}</small>}
         </div>
         <div className="viewer-actions">
-          {detail && <a className="viewer-download" href={base + "file/"}><Download size={16} /> Original PDF</a>}
-          <button type="button" className="outline-action" aria-label="Close document viewer" onClick={onClose}><X size={18} /></button>
+          {detail && <a className="viewer-download" href={base + "file/"}><Download aria-hidden="true" size={16} /> Original PDF</a>}
+          <button type="button" className="outline-action" aria-label="Close document viewer" onClick={onClose}><X aria-hidden="true" size={18} /></button>
         </div>
       </div>
       {detail && <div className="viewer-toolbar">
-        <button type="button" className="outline-action" aria-label="Previous page" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}><ChevronLeft size={18} /></button>
+        <button type="button" className="outline-action" aria-label="Previous page" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}><ChevronLeft aria-hidden="true" size={18} /></button>
         <span aria-live="polite">Page {page} of {detail.page_count}</span>
-        <button type="button" className="outline-action" aria-label="Next page" disabled={page >= detail.page_count} onClick={() => setPage((p) => p + 1)}><ChevronRight size={18} /></button>
+        <button type="button" className="outline-action" aria-label="Next page" disabled={page >= detail.page_count} onClick={() => setPage((p) => p + 1)}><ChevronRight aria-hidden="true" size={18} /></button>
       </div>}
       <div className="viewer-canvas" aria-busy={!metaError && (!detail || loading)}>
         {metaError || pageError ? (

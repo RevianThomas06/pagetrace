@@ -1,5 +1,6 @@
 """Playwright smoke test against the built Next.js app and synthetic API."""
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -95,7 +96,7 @@ def main():
                     dialog = page.get_by_role("dialog")
                     expect(dialog).to_be_visible()
                     expect(dialog.get_by_text("Revision 1", exact=True)).to_be_visible()
-                    expect(dialog.get_by_role("img")).to_be_visible()
+                    expect(dialog.get_by_role("img", name=re.compile(r"^Page \d+ of "))).to_be_visible()
                     page.wait_for_function("document.querySelector('.viewer-canvas img')?.naturalWidth > 0")
                     expect(dialog.get_by_role("button", name="Previous page")).to_be_disabled()
                     dialog.get_by_role("button", name="Next page").click()
@@ -111,7 +112,7 @@ def main():
                     page.get_by_role("navigation").get_by_role("button", name="Research").click()
                     citation.click()
                     expect(dialog.get_by_text("Revision 1", exact=True)).to_be_visible()
-                    expect(dialog.get_by_role("img")).to_be_visible()
+                    expect(dialog.get_by_role("img", name=re.compile(r"^Page \d+ of "))).to_be_visible()
                     with page.expect_download() as event:
                         dialog.get_by_role("link", name="Original PDF").click()
                     assert Path(event.value.path()).read_bytes() == first, "Citation downloaded the wrong PDF revision"
@@ -128,7 +129,7 @@ def main():
                     page.screenshot(path=str(ARTIFACTS / "mobile-library.png"), full_page=True)
                     page.get_by_role("button", name="View PDF").first.click()
                     expect(dialog).to_be_visible()
-                    expect(dialog.get_by_role("img")).to_be_visible()
+                    expect(dialog.get_by_role("img", name=re.compile(r"^Page \d+ of "))).to_be_visible()
                     assert dialog.evaluate("(el) => el.getBoundingClientRect().width <= window.innerWidth"), "Mobile dialog overflow"
                     page.screenshot(path=str(ARTIFACTS / "mobile-viewer.png"), full_page=True)
                     page.keyboard.press("Escape")
