@@ -130,7 +130,7 @@ export default function DocumentLibrary({ active }: { active: boolean }) {
           </label>
           <label className="library-filter">
             <span>Status</span>
-            <select value={filter} onChange={(event) => setFilter(event.target.value)}>
+            <select aria-label="Status" value={filter} onChange={(event) => setFilter(event.target.value)}>
               <option value="all">All</option>
               <option value="indexed">Indexed</option>
               <option value="indexing">Pending index</option>

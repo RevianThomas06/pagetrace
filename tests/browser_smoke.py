@@ -63,6 +63,7 @@ def main():
                     page = context.new_page()
                     errors = []
                     page.on("pageerror", lambda error: errors.append(str(error)))
+                    page.set_default_timeout(10000)
 
                     first = pdf_bytes("Inspection interval: 30 days.")
                     second = pdf_bytes("Inspection interval: 60 days.")
@@ -77,9 +78,9 @@ def main():
                     expect(page.get_by_text("No documents match these filters.")).to_be_visible()
                     search.fill("Guide")
                     expect(page.get_by_role("button", name="Guide.pdf")).to_be_visible()
-                    page.get_by_label("Status", exact=True).select_option("failed")
+                    page.get_by_role("combobox", name="Status", exact=True).select_option("failed")
                     expect(page.get_by_text("No documents match these filters.")).to_be_visible()
-                    page.get_by_label("Status", exact=True).select_option("all")
+                    page.get_by_role("combobox", name="Status", exact=True).select_option("all")
                     verify_no_overflow(page)
                     page.screenshot(path=str(ARTIFACTS / "desktop-library.png"), full_page=True)
                     print("PASS: real upload, catalogue, filename search and status filters", flush=True)
