@@ -5,6 +5,10 @@
 
 [Ask a question](#ask-a-question) · [Follow the evidence](#follow-the-evidence) · [Add documents](#add-documents) · [Run the sample](#run-the-sample) · [Read the full case study](docs/case-study.md)
 
+## Version 2 development
+
+The development branch introduces an experimental offline BM25 baseline and retrieval scoring (recall, precision, reciprocal rank, and nDCG). These are not yet connected to the live chat pipeline. See [architecture decisions](docs/v2/architecture.md) and [workspace interface standards](docs/v2/interface.md). The stable branch remains the existing PDF assistant.
+
 ## What changed
 
 - **Follow-up questions** use up to 12 recent messages. In Documents, PageTrace can turn “How often should I check it?” into a search about the pump you just discussed. If the rewrite fails, returns blank text or takes longer than eight seconds, search uses the original question.
