@@ -26,7 +26,12 @@ export default function FileUpload() {
               method: "POST",
               body: data,
             });
-            if (!res.ok) {
+            if (res.ok) {
+              const result = await res.json().catch(() => ({}));
+              if (typeof result.revision === "number") {
+                message = result.reused_revision ? `Indexed · revision ${result.revision} (existing content)` : `Indexed · revision ${result.revision}`;
+              }
+            } else {
               const error = await res.json().catch(() => ({}));
               message =
                 typeof error.detail === "string"
@@ -59,7 +64,7 @@ export default function FileUpload() {
           <h2>{busy ? "Indexing…" : "Drop PDFs here or browse"}</h2>
           <p>
             Use text-based PDFs up to 20 MB approved for processing through
-            OpenAI. Files are stored locally. Reusing a filename replaces its searchable text. Rename the PDF first to keep both versions searchable.
+            OpenAI. Files are stored locally. Reusing a filename updates its searchable revision while preserving revision history. Rename the PDF first to keep both versions searchable.
           </p>
         </div>
         <div aria-live="polite">
@@ -67,6 +72,7 @@ export default function FileUpload() {
             <p key={i}>{msg}</p>
           ))}
         </div>
+        <button type="button" className="outline-action" onClick={() => { window.location.hash = "library"; }}>Open document library</button>
       </section>
     </>
   );

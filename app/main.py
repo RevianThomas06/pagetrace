@@ -1,10 +1,11 @@
-from app.core.uploads import staged_pdf, InvalidPDF, TooLarge
-from fastapi import FastAPI, File, UploadFile, HTTPException
+from pathlib import Path
+from app.api.documents import document_router
+from app.core.document_registry import DocumentRegistry
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 import logging
 
-from app.core.pdf_processor import process_pdf
 from app.core.rag_pipeline import RAGPipeline
 from app.models.chat import ChatRequest, ChatResponse
 
@@ -34,10 +35,13 @@ app.add_middleware(
 
 # Initialize RAG pipeline
 rag_pipeline = None
+registry = DocumentRegistry(Path("app/data/documents.sqlite3"))
+app.include_router(document_router(registry, lambda: rag_pipeline))
 
 @app.on_event("startup")
 async def startup_event():
     global rag_pipeline
+    registry.initialize()
     try:
         rag_pipeline = RAGPipeline()
         logger.info("RAG pipeline initialized successfully")
@@ -48,29 +52,6 @@ async def startup_event():
 @app.get("/")
 async def root():
     return {"message": "Welcome to the RAG Chatbot API"}
-
-@app.post("/upload-pdf/")
-async def upload_pdf(file: UploadFile = File(...)):
-    """
-    Upload a PDF file to be processed and added to the knowledge base
-    """
-    try:
-        async with staged_pdf(file) as path:
-            if not await process_pdf(str(path), rag_pipeline):
-                raise HTTPException(status_code=422, detail="Could not index the PDF. Check the text and the indexing service.")
-            return {"message": f"PDF '{path.name}' uploaded and processed successfully"}
-    except TooLarge as exc:
-        raise HTTPException(status_code=413, detail=str(exc)) from exc
-    except InvalidPDF as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except HTTPException:
-        raise
-    except OSError as exc:
-        logger.exception("PDF storage failed")
-        raise HTTPException(status_code=500, detail="File storage is unavailable.") from exc
-    finally:
-        await file.close()
-
 
 @app.post("/chat/", response_model=ChatResponse)
 async def chat(request: ChatRequest):

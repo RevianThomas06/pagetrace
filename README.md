@@ -9,6 +9,8 @@
 
 The development branch introduces an experimental offline BM25 baseline and retrieval scoring (recall, precision, reciprocal rank, and nDCG). These are not yet connected to the live chat pipeline. See [architecture decisions](docs/v2/architecture.md) and [workspace interface standards](docs/v2/interface.md). The stable branch remains the existing PDF assistant.
 
+Version 2 also adds a persistent local document library at `/#library`. New uploads are tracked by filename and content hash. Uploading changed content adds an immutable registry revision; uploading the same content reuses its existing revision. Only the most recently indexed content remains searchable through the existing chat pipeline. Pre-v2 PDFs are not imported automatically. See [registry and recovery notes](docs/v2/document-registry.md).
+
 ## What changed
 
 - **Follow-up questions** use up to 12 recent messages. In Documents, PageTrace can turn “How often should I check it?” into a search about the pump you just discussed. If the rewrite fails, returns blank text or takes longer than eight seconds, search uses the original question.
@@ -99,22 +101,25 @@ Run `python run.py` to start the local API at `127.0.0.1:8000`. Start the fronte
 | Method | Route | Purpose |
 | --- | --- | --- |
 | GET | `/` | API welcome response |
+| GET | `/documents/` | List catalogued PDFs and their last indexing status |
+| GET | `/documents/{document_id}/versions/` | List successful revisions and the current revision |
 | POST | `/upload-pdf/` | Accept and index an approved PDF |
 | POST | `/chat/` | Ask a question with document retrieval |
 | POST | `/general-chat/` | Ask a question without document retrieval |
 
 ## Verification and limitations
 
-From the repository root, run the offline tests with PyMuPDF installed.
+From the repository root, install the offline test dependencies (in addition to application dependencies if they are already installed) and run the tests.
 
 ```bash
+python -m pip install -r requirements-test.txt
 python -m unittest discover -s tests -v
 cd frontend
 npm ci
 npm run build
 ```
 
-The 20 offline tests cover page numbering, upload cleanup, source order, repeated uploads, revisions, partial writes, follow-up fallback and citation checks. The retrieval tests use an in-memory store and simulated model responses. Live OpenAI and Chroma integration still need a separate check.
+The offline tests cover page numbering, upload cleanup, source order, repeated uploads, revisions, partial writes, follow-up fallback, citation checks, retrieval metrics and document-registry/API revision handling. The retrieval tests use an in-memory store and simulated model responses. Live OpenAI and Chroma integration still need a separate check.
 
 If you have an index from an earlier release, back it up and rebuild it from the latest PDFs in a fresh index directory. Verify important answers against the original pages.
 

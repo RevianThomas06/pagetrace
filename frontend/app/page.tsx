@@ -1,18 +1,19 @@
 "use client";
 import { useEffect, useState } from "react";
-import { BookOpen, Upload, MessagesSquare, NotebookText } from "lucide-react";
+import { BookOpen, Upload, MessagesSquare, NotebookText, FolderOpen } from "lucide-react";
 import FileUpload from "../components/FileUpload";
+import DocumentLibrary from "../components/DocumentLibrary";
 import ChatInterface from "../components/ChatInterface";
-const tabs = ["Documents", "General", "Sample", "Upload PDF"] as const;
-const icons = [BookOpen, MessagesSquare, NotebookText, Upload];
-const sections = ["documents", "general", "sample", "upload"] as const;
+const tabs = ["Library", "Documents", "General", "Sample", "Upload PDF"] as const;
+const icons = [FolderOpen, BookOpen, MessagesSquare, NotebookText, Upload];
+const sections = ["library", "documents", "general", "sample", "upload"] as const;
 export default function Home() {
-  const [mode, select] = useState<(typeof tabs)[number]>("Documents");
+  const [mode, select] = useState<(typeof tabs)[number]>("Library");
   // The project tour links to these views without sending a question or uploading a file.
   useEffect(() => {
     const syncView = () => {
       const index = sections.findIndex((id) => "#" + id === window.location.hash);
-      select(tabs[index] ?? "Documents");
+      select(tabs[index] ?? "Library");
     };
     syncView();
     window.addEventListener("hashchange", syncView);
@@ -44,14 +45,16 @@ export default function Home() {
                 }}
               >
                 <Icon size={17} />
-                {label}
+                {label === "Documents" ? "Research" : label}
               </button>
             );
           })}
         </nav>
         {tabs.map((label) => (
           <div key={label} hidden={label !== mode}>
-            {label === "Upload PDF" ? (
+            {label === "Library" ? (
+              <DocumentLibrary active={mode === label} />
+            ) : label === "Upload PDF" ? (
               <FileUpload />
             ) : (
               <ChatInterface mode={label} />

@@ -191,7 +191,7 @@ export default function ChatInterface({ mode }: { mode: Mode }) {
                     ? "Search three embedded excerpts without an API key."
                     : mode === "General"
                       ? "Ask without searching the document index."
-                      : "Upload a PDF, then ask a question. You can also try the Sample tab without a backend."}
+                      : "Upload a PDF, then ask a question. Sample works without a backend."}
                 </p>
               </div>
             )}

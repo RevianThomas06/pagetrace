@@ -130,3 +130,54 @@ details p { border-left-color: #9da99c; }
   .heading > button { padding: 5px 7px; font-size: 12px; }
   header span { display: none; }
 }
+
+/* Document library: factual, compact records and revision inspection. */
+.library-actions { display: flex; align-items: center; gap: 8px; }
+.primary-action { background: #274738; color: #fff; border: 1px solid #274738; min-height: 36px; }
+.primary-action:hover:not(:disabled) { background: #1b3528; color: white; }
+.outline-action { border: 1px solid var(--line); background: var(--card); min-height: 36px; }
+.library-surface { padding: 0; overflow: hidden; }
+.library-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 13px 16px; border-bottom: 1px solid var(--line); }
+.library-search { display: flex; align-items: center; gap: 8px; min-height: 36px; color: var(--muted); border: 1px solid var(--line); padding: 0 10px; border-radius: 5px; flex: 1 1 200px; max-width: 330px; }
+.library-search:focus-within { outline: 2px solid #3767d6; outline-offset: 2px; }
+.library-search input { width: 100%; }
+.library-filter { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.library-filter select { font: inherit; color: var(--ink); background: var(--card); min-height: 36px; border: 1px solid var(--line); border-radius: 5px; padding: 0 8px; }
+.library-count { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.library-table-scroll { overflow-x: auto; }
+.library-table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
+.library-table th { color: var(--muted); font-size: 12px; font-weight: 600; background: #f8f9f6; padding: 11px 16px; white-space: nowrap; }
+.library-table td { padding: 12px 16px; border-top: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
+.library-table td:first-child { white-space: normal; min-width: 200px; }
+.library-table td small, .revision-list small { display: block; color: var(--muted); font-size: 11px; }
+.library-table tr.row-selected { background: #f1f4ee; }
+.document-name { text-align: left; justify-content: flex-start; padding: 4px 0; min-height: 32px; width: 100%; font-size: 13px; }
+.document-name span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.document-name svg { flex: none; color: var(--muted); }
+.library-status { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; }
+.library-status::before { content: ""; width: 7px; height: 7px; background: currentColor; border-radius: 50%; }
+.status-indexed { color: #276645; }
+.status-indexing { color: #875b13; }
+.status-failed { color: #9c352b; }
+.library-empty { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 54px 22px; gap: 9px; }
+.library-empty > svg { color: var(--muted); }
+.library-empty p { max-width: 42ch; color: var(--muted); margin: 0 0 6px; }
+.library-message { margin: 0; padding: 25px 18px; color: var(--muted); }
+.library-history { margin-top: 16px; }
+.history-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.history-heading p { color: var(--muted); margin: 4px 0 0; overflow-wrap: anywhere; }
+.revision-list { list-style: none; padding: 0; margin: 14px 0; }
+.revision-list li { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); gap: 12px; }
+.revision-list code { color: var(--muted); font-size: 12px; }
+.current-revision { margin-left: 10px; color: #276645; font-size: 12px; }
+.library-notice { color: #774e0a; border-left: 2px solid #ab842e; padding-left: 12px; }
+.library-footnote { color: var(--muted); font-size: 12px; margin-bottom: 0; }
+@media (max-width: 600px) {
+  .library-heading { align-items: center; }
+  .library-heading h1 { font-size: 23px; }
+  .library-actions { gap: 5px; }
+  .library-actions button { padding: 6px 8px; font-size: 12px; }
+  .library-count { margin-left: 0; }
+  .library-search { max-width: none; }
+  .library-table td, .library-table th { padding: 10px 12px; }
+}
