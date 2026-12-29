@@ -3,7 +3,7 @@
 
 **Can a reader check an answer without searching the whole PDF again?** PageTrace puts the answer beside the passage that supports it. Each reference includes the original filename, page number and text, so a reader can check the wording before using it.
 
-[Ask a question](#ask-a-question) · [Follow the evidence](#follow-the-evidence) · [Add documents](#add-documents) · [Run the sample](#run-the-sample) · [Read the full case study](docs/case-study.md)
+[Ask a question](#ask-a-question) · [Follow the evidence](#follow-the-evidence) · [Add documents](#add-documents) · [Run the sample](#run-the-sample) · [Read the full project overview](docs/project-overview.md)
 
 ## What changed
 
