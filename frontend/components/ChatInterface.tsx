@@ -204,7 +204,7 @@ export default function ChatInterface({ mode, persistHistory = true }: { mode: M
       </div>
       <div className="desk">
         <section>
-          <div className="stream" ref={stream} aria-live="polite">
+          <div className="stream" ref={stream} role="log" aria-label="Conversation" tabIndex={0}>
             {!entries.length && (
               <div className="blank">
                 <BookMark />
@@ -308,7 +308,9 @@ export default function ChatInterface({ mode, persistHistory = true }: { mode: M
           <div className="note">
             {demo
               ? "Local keyword search. The answers quote sample text."
-              : memory
+              : !persistHistory
+                ? "This conversation stays in memory and is cleared when you sign out. The local API uses OpenAI services."
+                : memory
                 ? "History unavailable. This conversation stays in memory."
                 : "History is saved in this browser. The local API uses OpenAI services."}
           </div>

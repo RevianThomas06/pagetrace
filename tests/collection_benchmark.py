@@ -1,5 +1,6 @@
 """Synthetic collection benchmark: catalogue and real SQLite vector storage with local embeddings."""
 import json
+from concurrent.futures import ThreadPoolExecutor
 import math
 from pathlib import Path
 import statistics
@@ -38,7 +39,7 @@ def catalogue(root, count=1000):
     return result
 
 
-def vector(root, count=250, chunks=20, dimensions=1536):
+def vector(root, count=1000, chunks=20, dimensions=1536):
     from hashlib import shake_256
     from app.core.vector_store import SQLiteVectorStore
     from app.core.retrieval import DocumentIndex
@@ -60,16 +61,29 @@ def vector(root, count=250, chunks=20, dimensions=1536):
     assert store.count() == count*chunks
     times = []
     for i in range(100):
-        query = f"synthetic item {i % count} page {i % chunks}"
+        query = f"synthetic item {(i * 997) % count} page {i % chunks}"
         start = perf_counter()
         results = index.search(query)
         times.append(perf_counter()-start)
         assert results and results[0].page_content == query, "Exact synthetic vector not returned"
+    # Four simultaneous callers use the production index lock and local embeddings.
+    def concurrent_query(i):
+        query = f"synthetic item {(i * 991) % count} page {i % chunks}"
+        start = perf_counter()
+        results = index.search(query)
+        duration = perf_counter() - start
+        assert results and results[0].page_content == query
+        return duration
+    concurrent_start = perf_counter()
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        concurrent_times = list(pool.map(concurrent_query, range(40)))
+    concurrent_elapsed = perf_counter() - concurrent_start
+    database_bytes = store.path.stat().st_size
     replacement_start = perf_counter()
     index.replace([{"source": "record-0000.pdf", "page_number": 1, "text": "replacement item zero"}])
     assert store.count() == (count-1)*chunks+1
     result = {"documents":count,"passages":count*chunks,"dimensions":dimensions,"indexing_seconds":round(elapsed,2),
-              "search":stats(times),"replace_ms":round((perf_counter()-replacement_start)*1000,2)}
+              "search":stats(times), "concurrent_4_callers": {**stats(concurrent_times), "queries_per_second": round(40/concurrent_elapsed, 2)}, "database_bytes": database_bytes, "replace_ms":round((perf_counter()-replacement_start)*1000,2)}
     print("VECTOR", json.dumps(result), flush=True)
     return result
 

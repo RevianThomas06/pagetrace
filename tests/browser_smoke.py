@@ -116,6 +116,14 @@ def main():
                     print("PASS: real upload, catalogue, filename search and status filters", flush=True)
 
                     page.get_by_role("navigation").get_by_role("button", name="Research").click()
+                    skip = page.get_by_role("link", name="Skip to workspace")
+                    skip.focus()
+                    page.keyboard.press("Enter")
+                    expect(page.locator("#workspace-content")).to_be_focused()
+                    conversation = page.get_by_role("log", name="Conversation")
+                    conversation.focus()
+                    expect(conversation).to_be_focused()
+                    expect(page.locator("#workspace-content").get_by_text("This conversation stays in memory and is cleared when you sign out.", exact=False)).to_be_visible()
                     page.get_by_role("textbox", name="Question").fill("What is the inspection interval?")
                     page.get_by_role("button", name="Send question").click()
                     expect(page.get_by_text("Inspection interval: 30 days.", exact=False).first).to_be_visible()
@@ -177,6 +185,22 @@ def main():
                     verify_no_overflow(page)
                     assert not errors, f"Unhandled browser errors: {errors}"
                     print("PASS: mobile library, viewer, layout bounds and no uncaught browser errors", flush=True)
+                    page.get_by_role("navigation").get_by_role("button", name="Research").click()
+                    for width, height in [(390, 844), (320, 568)]:
+                        page.set_viewport_size({"width": width, "height": height})
+                        verify_no_overflow(page)
+                        question = page.get_by_role("textbox", name="Question")
+                        question.fill("What is the inspection interval?")
+                        send = page.get_by_role("button", name="Send question")
+                        box = send.bounding_box()
+                        assert box and min(box["width"], box["height"]) >= 44, "Research send target too small"
+                        assert box["x"] >= 0 and box["x"] + box["width"] <= width + 1
+                        assert question.evaluate("el => parseFloat(getComputedStyle(el).fontSize) >= 16")
+                        page.screenshot(path=str(ARTIFACTS / f"research-{width}px.png"), full_page=True)
+                        accessibility(page, f"research-{width}px")
+                        question.fill("")
+                    print("PASS: mobile research reflow at 390px and 320px, keyboard skip and focus, protected history notice", flush=True)
+                    assert not errors, f"Unhandled browser errors: {errors}"
                     page.get_by_role("button", name="Sign out").click()
                     expect(page.get_by_role("heading", name="Sign in to PageTrace")).to_be_visible()
                     assert context.request.get("http://localhost:8000/documents/").status == 401

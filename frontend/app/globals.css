@@ -252,3 +252,12 @@ nav { align-content: start; grid-auto-rows: min-content; }
 .access-form input { border:1px solid var(--line); border-radius:5px; padding:10px; }
 .access-form input:focus-visible { outline:2px solid #3767d6; outline-offset:2px; }
 .access-form button { align-self:stretch; }
+
+/* Research reflow and keyboard access. Keep the conversation independently scrollable. */
+.stream:focus-visible { outline-offset: -3px; }
+.desk form button { flex-shrink: 0; min-width: 44px; min-height: 44px; }
+@media (max-width: 600px) {
+  .desk form input { font-size: 16px; }
+  .desk .source-link { min-height: 44px; }
+  .desk .stream { height: clamp(240px, 46dvh, 420px); }
+}
