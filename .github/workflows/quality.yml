@@ -108,7 +108,7 @@ jobs:
           if-no-files-found: warn
   live-openai:
     # Explicitly enable this only for an authorized synthetic paid test.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/develop/v2' && vars.PAGETRACE_RUN_LIVE == 'true'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop/v2' && contains(github.event.head_commit.message, '[live-openai]')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
