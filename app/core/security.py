@@ -1,4 +1,6 @@
 """Local-first HTTP guardrails; not a substitute for deployment authentication."""
+from collections import deque
+from time import monotonic
 from starlette.responses import JSONResponse
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -14,6 +16,8 @@ class LocalRequestGuard:
     def __init__(self, app, origins=LOCAL_ORIGINS):
         self.app = app
         self.origins = set(origins)
+        self.requests = {}
+        self.limits = {"/chat": 12, "/general-chat": 12, "/upload-pdf": 6, "/session": 5}
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -24,6 +28,19 @@ class LocalRequestGuard:
         if origin and origin not in self.origins:
             return await JSONResponse({"detail": "Origin not allowed."}, 403)(scope, receive, send)
         if method in ("POST", "PUT", "PATCH", "DELETE"):
+            route = scope["path"].rstrip("/")
+            limit_per_minute = self.limits.get(route) if method == "POST" else None
+            if limit_per_minute:
+                now = monotonic()
+                # Shared local instance; limit is keyed by endpoint, rather than
+                # trusting spoofable forwarded client-IP headers.
+                events = self.requests.setdefault(route, deque())
+                while events and now - events[0] >= 60:
+                    events.popleft()
+                if len(events) >= limit_per_minute:
+                    return await JSONResponse({"detail": "Too many requests; try again shortly."}, 429,
+                                              headers={"Retry-After": str(max(1, int(60 - (now - events[0])) + 1))})(scope, receive, send)
+                events.append(now)
             if headers.get("sec-fetch-site") == "cross-site" and origin not in self.origins:
                 return await JSONResponse({"detail": "Cross-site request rejected."}, 403)(scope, receive, send)
             limit = UPLOAD_LIMIT if scope["path"].rstrip("/") == "/upload-pdf" else CHAT_LIMIT

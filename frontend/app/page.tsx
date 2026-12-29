@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { API_ENDPOINTS, apiFetch } from "./api/config";
 import { BookOpen, Upload, MessagesSquare, NotebookText, FolderOpen } from "lucide-react";
 import FileUpload from "../components/FileUpload";
 import DocumentLibrary from "../components/DocumentLibrary";
@@ -8,6 +9,39 @@ const tabs = ["Library", "Documents", "General", "Sample", "Upload PDF"] as cons
 const icons = [FolderOpen, BookOpen, MessagesSquare, NotebookText, Upload];
 const sections = ["library", "documents", "general", "sample", "upload"] as const;
 export default function Home() {
+  const [access, setAccess] = useState<"checking" | "public" | "locked" | "signed-in">("checking");
+  const [token, setToken] = useState("");
+  const [loginError, setLoginError] = useState("");
+  const [signingIn, setSigningIn] = useState(false);
+  useEffect(() => {
+    const locked = () => setAccess("locked");
+    window.addEventListener("pagetrace:locked", locked);
+    const controller = new AbortController();
+    apiFetch(API_ENDPOINTS.SESSION, {signal: controller.signal})
+      .then(async response => {
+        if (!response.ok) throw Error();
+        const info = await response.json();
+        if (!controller.signal.aborted) setAccess(info.required ? (info.authenticated ? "signed-in" : "locked") : "public");
+      })
+      .catch(() => { if (!controller.signal.aborted) setAccess("public"); }); // offline sample remains usable
+    return () => {controller.abort(); window.removeEventListener("pagetrace:locked", locked);};
+  }, []);
+
+  async function signIn() {
+    setSigningIn(true); setLoginError("");
+    try {
+      const result = await apiFetch(API_ENDPOINTS.SESSION, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({token})});
+      if (!result.ok) { setLoginError(result.status === 429 ? "Too many attempts. Wait one minute and retry." : "Access token not accepted."); return; }
+      setToken(""); setAccess("signed-in");
+    } catch {setLoginError("Could not connect to PageTrace.");}
+    finally {setSigningIn(false);}
+  }
+  async function signOut() {
+    try {
+      const result = await apiFetch(API_ENDPOINTS.SESSION, {method:"DELETE"});
+      if (result.ok) setAccess("locked");
+    } catch {setLoginError("Could not sign out. Close the session or retry.");}
+  }
   const [mode, select] = useState<(typeof tabs)[number]>("Library");
   // The project tour links to these views without sending a question or uploading a file.
   useEffect(() => {
@@ -21,7 +55,7 @@ export default function Home() {
   }, []);
   return (
     <>
-      <a className="skip-link" href="#workspace-content" onClick={(event) => {event.preventDefault(); document.getElementById("workspace-content")?.focus();}}>Skip to workspace</a>
+      {access !== "locked" && access !== "checking" && <a className="skip-link" href="#workspace-content" onClick={(event) => {event.preventDefault(); document.getElementById("workspace-content")?.focus();}}>Skip to workspace</a>}
       <header>
         <div>
           <strong>
@@ -30,10 +64,24 @@ export default function Home() {
    <path fill="#ff6054" d="M8 63Q33 60 50 79Q67 60 92 63V72Q69 68 50 85Q31 68 8 72Z"/>
    <path fill="#ffac5d" d="M13 76Q33 73 50 90Q67 73 87 76V85Q67 81 50 96Q33 81 13 85Z"/></svg> PageTrace
           </strong>
-          <span>Document workspace</span>
+          <div className="header-session"><span>Document workspace</span>{access === "signed-in" && <button type="button" className="outline-action" onClick={signOut}>Sign out</button>}</div>
         </div>
       </header>
-      <main id="workspace">
+      {access === "checking" ? <main className="access-screen"><p role="status">Checking access…</p></main> : access === "locked" ? (
+        <main className="access-screen">
+          <section aria-labelledby="access-title">
+            <h1 id="access-title">Sign in to PageTrace</h1>
+            <p>Enter the access token configured by your workspace administrator.</p>
+            <form className="access-form" onSubmit={event => {event.preventDefault(); void signIn();}}>
+              <label htmlFor="access-token">Access token</label>
+              <input id="access-token" type="password" autoComplete="current-password" value={token}
+                     onChange={event => setToken(event.target.value)} required maxLength={512} />
+              <button type="submit" disabled={signingIn || !token}>{signingIn ? "Signing in…" : "Sign in"}</button>
+            </form>
+            {loginError && <p role="alert">{loginError}</p>}
+          </section>
+        </main>
+      ) : <main id="workspace">
         <nav aria-label="PageTrace workspaces">
           {tabs.map((label, i) => {
             const Icon = icons[i];
@@ -58,11 +106,11 @@ export default function Home() {
             ) : label === "Upload PDF" ? (
               <FileUpload />
             ) : (
-              <ChatInterface mode={label} />
+              <ChatInterface mode={label} persistHistory={access === "public"} />
             )}
           </div>
         ))}
-      </main>
+      </main>}
     </>
   );
 }

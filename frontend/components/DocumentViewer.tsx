@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Download, X } from "lucide-react";
-import { API_ENDPOINTS } from "../app/api/config";
+import { API_ENDPOINTS, apiFetch } from "../app/api/config";
 
 export type ViewerTarget = {
   documentId: string;
@@ -46,7 +46,7 @@ export default function DocumentViewer({ target, onClose }: { target: ViewerTarg
     const controller = new AbortController();
     setDetail(null);
     setMetaError("");
-    fetch(base, { signal: controller.signal })
+    apiFetch(base, { signal: controller.signal })
       .then(async (res) => {
         if (!res.ok) throw Error("Original unavailable");
         const result = await res.json();
@@ -71,7 +71,7 @@ export default function DocumentViewer({ target, onClose }: { target: ViewerTarg
     setLoading(true);
     setPageError("");
     setImage("");
-    fetch(base + "pages/" + page + "/", { signal: controller.signal })
+    apiFetch(base + "pages/" + page + "/", { signal: controller.signal })
       .then(async (res) => {
         if (!res.ok) throw Error("Page unavailable");
         const blob = await res.blob();
@@ -94,7 +94,7 @@ export default function DocumentViewer({ target, onClose }: { target: ViewerTarg
     setTextLoading(true);
     setTextError("");
     setPageText("");
-    fetch(base + "pages/" + page + "/text/", {signal: controller.signal})
+    apiFetch(base + "pages/" + page + "/text/", {signal: controller.signal})
       .then(async res => { if (!res.ok) throw Error(); return res.json(); })
       .then(data => { if (!controller.signal.aborted) setPageText(data.text); })
       .catch(() => { if (!controller.signal.aborted) setTextError("Extracted text could not be loaded."); })

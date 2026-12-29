@@ -52,7 +52,7 @@ Open [Sample](http://localhost:3000/#sample) and select the two questions above.
 
 ## How PageTrace keeps citations aligned
 
-FastAPI extracts text with PyMuPDF and keeps each page number when LangChain divides the text into overlapping passages. An embedding search retrieves passages from a local Chroma index. PageTrace removes duplicates and numbers the results once. The model prompt and the reference panel use that same list in the same order. This lets the reader inspect the evidence behind a specific response, even after another search.
+FastAPI extracts text with PyMuPDF and keeps each page number when PageTrace divides the text into overlapping passages. An embedding search retrieves passages from a local SQLite vector index. PageTrace removes duplicates and numbers the results once. The model prompt and the reference panel use that same list in the same order. This lets the reader inspect the evidence behind a specific response, even after another search.
 
 ![PageTrace architecture showing PDF text extraction, retrieval and the answer with its sources](docs/architecture.svg)
 
@@ -94,7 +94,7 @@ Copy `.env.example` to `.env` in the project root. Keep your credentials out of 
 
 Run `python run.py` to start the local API at `127.0.0.1:8000`. Start the frontend in a second terminal using the [sample instructions](#run-the-sample). Open [Documents](http://localhost:3000/#documents). The development CORS allowlist uses this exact hostname.
 
-**Data handling** — Files and the Chroma index are stored in `app/data/pdfs/` and `app/data/vector_store/`. The index is shared by clients. Embedding and chat requests send document text, questions and relevant conversation history to OpenAI. Use approved documents in a trusted local environment.
+**Data handling** — Files and the SQLite vector index are stored in `app/data/pdfs/` and `app/data/vector_store/`. The index belongs to one local workspace. Optional single-user access requires a private PAGETRACE_ACCESS_TOKEN; it is not tenant isolation. Embedding and chat requests send document text, questions and relevant conversation history to OpenAI. Use approved documents in a trusted local environment.
 
 ### API
 
@@ -122,7 +122,7 @@ npm ci
 npm run build
 ```
 
-The offline tests cover page numbering, upload cleanup, source order, repeated uploads, revisions, partial writes, follow-up fallback, citation checks, retrieval metrics and document-registry/API revision handling. The retrieval tests use an in-memory store and simulated model responses. Live OpenAI and Chroma integration still need a separate check.
+The offline tests cover page numbering, upload cleanup, source order, repeated uploads, revisions, partial writes, follow-up fallback, citation checks, retrieval metrics and document-registry/API revision handling. The retrieval tests use an in-memory store and simulated model responses. The real SQLite vector index is verified with deterministic embeddings; live OpenAI still needs a separate check.
 
 If you have an index from an earlier release, back it up and rebuild it from the latest PDFs in a fresh index directory. Verify important answers against the original pages.
 
@@ -148,3 +148,9 @@ The internship presentation documents the earlier keyword-search version of CARA
 ![Original architecture with a chat frontend, PDF parser and JSON storage](docs/presentation-architecture.png)
 
 </details>
+
+
+### PageTrace 2.0 index migration and optional access
+The development branch no longer installs ChromaDB or LangChain. It uses the direct OpenAI SDK and a separate SQLite cosine index. Existing Chroma indexes are not opened or modified. If a legacy index is detected, stop the backend, back up `app/data`, and follow [the migration and access guide](docs/v2/index-migration.md) before starting. Rebuilding sends registered PDF text to OpenAI and requires explicit confirmation.
+
+To enable local sign-in, generate a high-entropy access token and configure `PAGETRACE_ACCESS_TOKEN` in the ignored local .env. The frontend will prompt for the token. Protected chat history is kept in memory, not persisted to browser local storage.

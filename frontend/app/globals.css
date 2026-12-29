@@ -244,3 +244,11 @@ nav { align-content: start; grid-auto-rows: min-content; }
 .viewer-text p:last-child { white-space: pre-wrap; line-height: 1.7; }
 .viewer-text .note { margin-top: 0; border-top: none; padding-top: 0; }
 .viewer-zoom { flex-wrap: wrap; }
+.header-session { display:flex; align-items:center; gap:12px; }
+.access-screen { display:flex; justify-content:center; padding:64px 0; }
+.access-screen section { width:min(100%,440px); padding:28px; }
+.access-screen section > p { color:var(--muted); }
+.access-form { display:flex; flex-direction:column; align-items:stretch; gap:10px; padding:0; border:0; }
+.access-form input { border:1px solid var(--line); border-radius:5px; padding:10px; }
+.access-form input:focus-visible { outline:2px solid #3767d6; outline-offset:2px; }
+.access-form button { align-self:stretch; }

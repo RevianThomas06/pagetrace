@@ -64,14 +64,14 @@ def accessibility(page, name):
 def main():
     ARTIFACTS.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory() as tmp:
-        env = dict(os.environ, PAGETRACE_FIXTURE_DIR=tmp, NEXT_TELEMETRY_DISABLED="1")
+        env = dict(os.environ, PAGETRACE_FIXTURE_DIR=tmp, NEXT_TELEMETRY_DISABLED="1", PAGETRACE_FIXTURE_ACCESS_TOKEN="fictional-browser-test-token-only-123456")
         with (ARTIFACTS / "backend.log").open("w") as api_log, (ARTIFACTS / "frontend.log").open("w") as site_log:
             api = subprocess.Popen([sys.executable, "tests/browser_fixture.py"], cwd=ROOT, env=env,
                                    stdout=api_log, stderr=subprocess.STDOUT)
             site = subprocess.Popen(["npm", "run", "start"], cwd=ROOT / "frontend", env=env,
                                     stdout=site_log, stderr=subprocess.STDOUT)
             try:
-                wait_ready("http://127.0.0.1:8000/health", api)
+                wait_ready("http://127.0.0.1:8000/session/", api)
                 wait_ready("http://localhost:3000", site)
                 with sync_playwright() as playwright:
                     browser_type = getattr(playwright, BROWSER)
@@ -86,7 +86,17 @@ def main():
                     first = pdf_bytes("Inspection interval: 30 days.")
                     second = pdf_bytes("Inspection interval: 60 days.")
                     page.goto("http://localhost:3000")
+                    expect(page.get_by_role("heading", name="Sign in to PageTrace")).to_be_visible()
+                    accessibility(page, "sign-in")
+                    assert context.request.get("http://localhost:8000/documents/").status == 401
+                    page.get_by_label("Access token").fill("invalid-token")
+                    page.get_by_role("button", name="Sign in", exact=True).click()
+                    expect(page.get_by_text("Access token not accepted.")).to_be_visible()
+                    page.get_by_label("Access token").fill(env["PAGETRACE_FIXTURE_ACCESS_TOKEN"])
+                    page.get_by_role("button", name="Sign in", exact=True).click()
                     expect(page.get_by_text("No registered documents")).to_be_visible()
+                    assert context.request.get("http://localhost:8000/documents/").status == 200
+                    print("PASS: protected workspace, invalid credential and authenticated session", flush=True)
                     accessibility(page, "empty-library")
                     upload(page, first)
                     expect(page.get_by_text("Guide.pdf — Indexed · revision 1", exact=True)).to_be_visible()
@@ -167,6 +177,11 @@ def main():
                     verify_no_overflow(page)
                     assert not errors, f"Unhandled browser errors: {errors}"
                     print("PASS: mobile library, viewer, layout bounds and no uncaught browser errors", flush=True)
+                    page.get_by_role("button", name="Sign out").click()
+                    expect(page.get_by_role("heading", name="Sign in to PageTrace")).to_be_visible()
+                    assert context.request.get("http://localhost:8000/documents/").status == 401
+                    assert page.evaluate("localStorage.getItem('rag-chatbot-history') === null")
+                    print("PASS: logout revokes browser access and protected conversations remain in memory", flush=True)
                     browser.close()
             finally:
                 for process in (site, api):

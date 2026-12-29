@@ -2,6 +2,7 @@ from pathlib import Path
 from app.api.documents import document_router
 from app.core.document_registry import DocumentRegistry
 from app.core.security import LOCAL_ORIGINS, add_local_guards
+from app.core.access import AccessPolicy, AccessGuard, session_router
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
@@ -20,21 +21,24 @@ logger = logging.getLogger(__name__)
 
 # Initialize FastAPI app
 app = FastAPI(
-    title="RAG Chatbot API",
+    title="PageTrace API",
     description="A Retrieval-Augmented Generation chatbot for technical documentation",
-    version="1.0.0"
+    version="2.0.0"
 )
 
-# Add CORS middleware
+access_policy = AccessPolicy.from_environment()
+app.include_router(session_router(access_policy))
+app.add_middleware(AccessGuard, policy=access_policy)
+add_local_guards(app)
+
+# Exact origins only; credentials are used by the optional local session.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=list(LOCAL_ORIGINS),
-    allow_credentials=False,
-    allow_methods=["GET", "POST"], 
-    allow_headers=["Content-Type"],  
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "DELETE"], 
+    allow_headers=["Content-Type", "Authorization"],  
 )
-
-add_local_guards(app)
 
 # Initialize RAG pipeline
 rag_pipeline = None

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { FileText, RefreshCw, Search, Upload, ChevronRight } from "lucide-react";
 import DocumentViewer, { ViewerTarget } from "./DocumentViewer";
-import { API_ENDPOINTS } from "../app/api/config";
+import { API_ENDPOINTS, apiFetch } from "../app/api/config";
 
 type DocumentRow = {
   id: string;
@@ -60,7 +60,7 @@ export default function DocumentLibrary({ active }: { active: boolean }) {
     const controller = new AbortController();
     setLoading(true);
     setError("");
-    fetch(API_ENDPOINTS.DOCUMENTS, { signal: controller.signal })
+    apiFetch(API_ENDPOINTS.DOCUMENTS, { signal: controller.signal })
       .then(async (res) => {
         if (!res.ok) throw new Error("Request failed");
         const data = await res.json();
@@ -87,7 +87,7 @@ export default function DocumentLibrary({ active }: { active: boolean }) {
     setHistoryLoading(true);
     setHistoryError("");
     setRevisions([]);
-    fetch(API_ENDPOINTS.DOCUMENT_VERSIONS(selected), { signal: controller.signal })
+    apiFetch(API_ENDPOINTS.DOCUMENT_VERSIONS(selected), { signal: controller.signal })
       .then(async (res) => {
         if (!res.ok) throw new Error("Request failed");
         const data = await res.json();

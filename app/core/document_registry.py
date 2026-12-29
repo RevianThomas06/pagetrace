@@ -9,6 +9,7 @@ from hashlib import sha256
 from pathlib import Path
 import sqlite3
 from uuid import UUID, uuid4, uuid5
+from app.core.private_storage import private_database
 
 SCHEMA_VERSION = 1
 SCHEMA = """
@@ -64,7 +65,7 @@ class DocumentRegistry:
 
     @contextmanager
     def connection(self):
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        private_database(self.path)
         db = sqlite3.connect(self.path, timeout=10)
         db.row_factory = sqlite3.Row
         try:

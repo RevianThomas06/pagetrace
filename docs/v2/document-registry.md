@@ -7,7 +7,7 @@ The 2.0 development branch adds a local SQLite catalogue at
 implementation; the eventual PostgreSQL migration is still planned. The
 catalogue has stable documents, immutable successful revisions and ingestion
 attempts. A document is identified by exact filename, matching the current
-Chroma replacement behaviour. Revisions are identified by SHA-256 of the PDF
+vector replacement behaviour. Revisions are identified by SHA-256 of the PDF
 bytes within that document.
 
 - Uploading new content under the same filename creates the next revision.
@@ -24,7 +24,7 @@ bytes within that document.
 
 ## Cross-store failures
 
-SQLite transactions cover catalogue writes, not the external Chroma index.
+SQLite transactions cover catalogue writes, not the separate SQLite vector index.
 An upload attempt is recorded before the index call; its successful revision
 is finalized only after indexing returns successfully. A storage error after
 indexing preserves both the original PDF and pending attempt, and returns 503.
@@ -47,7 +47,7 @@ current originals to register them. Use one backend process. This is a trusted
 local application, not a tenant-isolated deployment.
 
 `requirements-test.txt` provides the dependencies required for offline
-unit and stubbed HTTP tests. Real OpenAI/Chroma integration, PostgreSQL and the
+unit and stubbed HTTP tests. Live OpenAI integration, PostgreSQL and the
 browser build are separate validation gates.
 
 ## Revision viewer and evidence identifiers

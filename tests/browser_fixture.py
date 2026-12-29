@@ -8,6 +8,8 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from fastapi import FastAPI
+from app.core.access import AccessPolicy, AccessGuard, session_router
+from app.core.security import add_local_guards
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 
@@ -30,9 +32,13 @@ def create_app(root: Path):
 
     pipeline = Pipeline()
     app = FastAPI()
+    policy = AccessPolicy(os.getenv("PAGETRACE_FIXTURE_ACCESS_TOKEN", ""))
+    app.include_router(session_router(policy))
+    app.add_middleware(AccessGuard, policy=policy)
+    add_local_guards(app)
     app.add_middleware(
         CORSMiddleware, allow_origins=["http://localhost:3000"],
-        allow_methods=["*"], allow_headers=["*"],
+        allow_methods=["*"], allow_headers=["*"], allow_credentials=True,
     )
     app.include_router(document_router(registry, lambda: pipeline, root / "pdfs"))
 

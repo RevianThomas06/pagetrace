@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useDropzone } from "react-dropzone";
 import { Upload } from "lucide-react";
-import { API_ENDPOINTS } from "../app/api/config";
+import { API_ENDPOINTS, apiFetch } from "../app/api/config";
 export default function FileUpload() {
   const [status, setStatus] = useState<string[]>([]),
     [busy, setBusy] = useState(false);
@@ -22,7 +22,7 @@ export default function FileUpload() {
           data.append("file", file);
           let message = "Indexed";
           try {
-            const res = await fetch(API_ENDPOINTS.UPLOAD_PDF, {
+            const res = await apiFetch(API_ENDPOINTS.UPLOAD_PDF, {
               method: "POST",
               body: data,
             });

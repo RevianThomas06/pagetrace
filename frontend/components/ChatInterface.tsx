@@ -2,7 +2,7 @@
 import { FormEvent, useState, useEffect, useRef } from "react";
 import { Send, FileText, Trash2, Square } from "lucide-react";
 import DocumentViewer, { ViewerTarget } from "./DocumentViewer";
-import { API_ENDPOINTS } from "../app/api/config";
+import { API_ENDPOINTS, apiFetch } from "../app/api/config";
 type Source = { file_name: string; page_number?: number | null; text: string; document_id?: string | null; version_id?: string | null; evidence_id?: string | null };
 type Entry = {
   role: "user" | "assistant";
@@ -52,7 +52,7 @@ function valid(s: any): s is Source {
     (s.evidence_id == null || typeof s.evidence_id === "string")
   );
 }
-export default function ChatInterface({ mode }: { mode: Mode }) {
+export default function ChatInterface({ mode, persistHistory = true }: { mode: Mode; persistHistory?: boolean }) {
   const demo = mode === "Sample",
     key = mode === "Documents" ? "rag-chatbot-history" : "cara-general-v2";
   const [viewer, setViewer] = useState<ViewerTarget | null>(null);
@@ -65,7 +65,7 @@ export default function ChatInterface({ mode }: { mode: Mode }) {
   const cancel = useRef<AbortController | null>(null),
     stream = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!demo) {
+    if (!demo && persistHistory) {
       try {
         const raw = JSON.parse(localStorage.getItem(key) || "[]");
         if (
@@ -85,16 +85,16 @@ export default function ChatInterface({ mode }: { mode: Mode }) {
       }
     }
     setReady(true);
-  }, [key, demo]);
+  }, [key, demo, persistHistory]);
   useEffect(() => {
-    if (!demo && ready && !memory)
+    if (!demo && persistHistory && ready && !memory)
       try {
         localStorage.setItem(key, JSON.stringify(entries));
       } catch {
         setMemory(true);
       }
     if (stream.current) stream.current.scrollTop = stream.current.scrollHeight;
-  }, [entries, demo, ready, key, memory]);
+  }, [entries, demo, persistHistory, ready, key, memory]);
   async function ask(question: string) {
     const q = question.trim();
     if (!q || busy) return;
@@ -106,7 +106,7 @@ export default function ChatInterface({ mode }: { mode: Mode }) {
       let result: { response: string; sources: Source[] };
       if (demo) result = sample(q);
       else {
-        const res = await fetch(
+        const res = await apiFetch(
           mode === "General" ? API_ENDPOINTS.GENERAL_CHAT : API_ENDPOINTS.CHAT,
           {
             method: "POST",

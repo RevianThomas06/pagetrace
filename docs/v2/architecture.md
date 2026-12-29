@@ -4,7 +4,7 @@ Status: proposed, not yet a production deployment.
 
 ## Boundaries
 - Preserve the 1.x upload and question endpoints until the versioned API has parity.
-- The existing Chroma index is the compatibility path; do not mutate its storage format in place.
+- The legacy Chroma index is retained unchanged; the current compatibility path is a separate SQLite vector index with explicit rebuild.
 - The first quality slice uses offline BM25 and binary relevance metrics. It is an experimental baseline, not a new production retriever.
 - Establish immutable document versions and passage IDs before exposing source-level access controls.
 - Evaluate answerability separately from retrieval metrics; a query without a relevant source must not be scored as an ordinary answerable query.

@@ -1,4 +1,4 @@
-"""Synthetic collection benchmark: catalogue and real Chroma with local embeddings."""
+"""Synthetic collection benchmark: catalogue and real SQLite vector storage with local embeddings."""
 import json
 import math
 from pathlib import Path
@@ -38,18 +38,17 @@ def catalogue(root, count=1000):
     return result
 
 
-def vector(root, count=250, chunks=20):
-    from hashlib import sha256
-    from langchain_core.embeddings import Embeddings
-    from langchain_community.vectorstores import Chroma
+def vector(root, count=250, chunks=20, dimensions=1536):
+    from hashlib import shake_256
+    from app.core.vector_store import SQLiteVectorStore
     from app.core.retrieval import DocumentIndex
-    class SyntheticEmbeddings(Embeddings):
+    class SyntheticEmbeddings:
         def embed_query(self, text):
-            digest = sha256(text.encode()).digest()
+            digest = shake_256(text.encode()).digest(dimensions)
             return [(b-127.5)/127.5 for b in digest]
         def embed_documents(self, texts):
             return [self.embed_query(text) for text in texts]
-    store = Chroma(collection_name="bench", persist_directory=str(root / "vector"), embedding_function=SyntheticEmbeddings())
+    store = SQLiteVectorStore(root / "vector.sqlite", SyntheticEmbeddings(), "synthetic")
     index = DocumentIndex(store, SimpleNamespace(split_text=lambda text: [text]))
     start = perf_counter()
     def pages(i):
@@ -58,7 +57,7 @@ def vector(root, count=250, chunks=20):
     for i in range(count):
         index.replace(pages(i))
     elapsed = perf_counter()-start
-    assert len(store.get(include=[])["ids"]) == count*chunks
+    assert store.count() == count*chunks
     times = []
     for i in range(100):
         query = f"synthetic item {i % count} page {i % chunks}"
@@ -68,8 +67,8 @@ def vector(root, count=250, chunks=20):
         assert results and results[0].page_content == query, "Exact synthetic vector not returned"
     replacement_start = perf_counter()
     index.replace([{"source": "record-0000.pdf", "page_number": 1, "text": "replacement item zero"}])
-    assert len(store.get(include=[])["ids"]) == (count-1)*chunks+1
-    result = {"documents":count,"passages":count*chunks,"indexing_seconds":round(elapsed,2),
+    assert store.count() == (count-1)*chunks+1
+    result = {"documents":count,"passages":count*chunks,"dimensions":dimensions,"indexing_seconds":round(elapsed,2),
               "search":stats(times),"replace_ms":round((perf_counter()-replacement_start)*1000,2)}
     print("VECTOR", json.dumps(result), flush=True)
     return result

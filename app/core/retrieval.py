@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 
 
 class DocumentIndex:
-    """Serialize searches and replacements for one local Chroma instance."""
+    """Serialize searches and replacements for one local vector store."""
 
     def __init__(self, store, splitter):
         self.store = store
@@ -27,6 +27,8 @@ class DocumentIndex:
             raise ValueError("Expected one PDF per replacement")
         name = names.pop()
         with self.lock:
+            if hasattr(self.store, "replace_document"):
+                return self.store.replace_document(name, chunks)
             old = set(self.store.get(where={"source": name}, include=["metadatas"])["ids"])
             added = [key for key in chunks if key not in old]
             stale = list(old.difference(chunks))

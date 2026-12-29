@@ -23,7 +23,7 @@ async def staged_pdf(upload, root=Path("app/data/pdfs"), limit=MAX_PDF_BYTES):
             or any(ord(ch) < 32 for ch in name)):
         raise InvalidPDF("Choose a PDF with a valid filename.")
 
-    root.mkdir(parents=True, exist_ok=True)
+    root.mkdir(parents=True, mode=0o700, exist_ok=True)
     folder = Path(mkdtemp(dir=root))
     path = folder / name
     keep = False
